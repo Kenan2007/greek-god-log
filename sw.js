@@ -2,7 +2,7 @@
 // Files are served from the cache straight away and refreshed in the background. When a new version
 // has been fetched it takes over, and the app reloads itself if it was only just opened.
 
-const CACHE = 'greek-god-log-v2';
+const CACHE = 'greek-god-log-v3';
 const ASSETS = [
   './',
   'index.html',
@@ -14,7 +14,6 @@ const ASSETS = [
   'js/db.js',
   'js/logic.js',
   'js/report.js',
-  'js/sample.js',
   'js/seed.js',
   'js/state.js',
   'js/timer.js',

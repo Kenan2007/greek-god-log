@@ -1,12 +1,12 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../js/logic.js';
-import { makeSample, SCENARIOS, SAMPLE_TODAY } from '../js/sample.js';
+import { makeSample, SCENARIOS, SAMPLE_TODAY } from './fixture.js';
 import { buildReport, periodFor } from '../js/report.js';
 import { exerciseStatus, exerciseHistory } from '../js/logic.js';
 import { session, weekly, findEx } from './helpers.js';
 
-describe('sample data', () => {
+describe('six-week fixture', () => {
   for (const [key, sc] of Object.entries(SCENARIOS)) {
     test(`scenario "${key}" gives "${sc.expect}"`, () => {
       const d = makeSample(key);

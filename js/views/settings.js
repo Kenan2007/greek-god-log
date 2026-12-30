@@ -1,11 +1,10 @@
-// Settings: plan editor, nutrition targets, deload week, backup, CSV export, the sample-data switch and a clean start.
+// Settings: plan editor, nutrition targets, deload week, backup, CSV export and a clean start.
 
-import { S, today, savePlan, saveTargets, saveSettings, exportBackup, importBackup, readBackup, lastBackup, setSample, setSimDate, eraseAll } from '../state.js';
+import { S, today, savePlan, saveTargets, saveSettings, exportBackup, importBackup, readBackup, lastBackup, eraseAll } from '../state.js';
 import * as L from '../logic.js';
 import * as D from '../dates.js';
 import { $, esc, num, toast, confirmDialog, saveFile } from '../ui.js';
 import { DATES, MUSCLES, TYPES, clone } from '../seed.js';
-import { SCENARIOS, SAMPLE_TODAY } from '../sample.js';
 
 const V = { mode: 'main', draft: null, open: new Set() };
 let rootEl = null;
@@ -76,25 +75,12 @@ function mainHTML() {
     </section>
 
     <section class="card">
-      <h2>Sample data</h2>
-      <label class="check"><input type="checkbox" id="sample"${S.sample ? ' checked' : ''}><span>Load 6 weeks of fake data</span></label>
-      <p class="fine">For trying things out. Your own log is not touched and comes back when you switch this off.</p>
-      ${S.sample ? `
-        <label class="field"><span class="field-label">Scenario</span><span class="field-input"><select id="scenario">
-          ${Object.entries(SCENARIOS).map(([k, sc]) => `<option value="${k}"${k === S.scenario ? ' selected' : ''}>${esc(sc.label)}</option>`).join('')}
-        </select></span><span class="field-hint">Calorie rule should say: ${esc(SCENARIOS[S.scenario].expect)}</span></label>
-        <label class="field"><span class="field-label">Pretend today is</span><span class="field-input"><input type="date" id="simdate" value="${S.simDate}"></span>
-          <span class="field-hint">The fake data runs from 1 January to 16 February 2027.</span></label>
-        <button type="button" class="btn" data-act="regen">Reset the sample data</button>` : ''}
-    </section>
-
-    ${S.sample ? '' : `<section class="card">
       <h2>Start fresh</h2>
       <p class="fine">Removes every session, check-in, waist reading and measurement from this device and puts the built-in plan and targets back.</p>
       <button type="button" class="btn quiet-danger" data-act="erase">Erase everything</button>
-    </section>`}
+    </section>
 
-    <p class="fine about">Greek God Log 1.1. Data stays on this device. Weeks run Monday to Sunday; week 1 is 4–10 January 2027.</p>`;
+    <p class="fine about">Greek God Log 1.2. Data stays on this device. Weeks run Monday to Sunday; week 1 is 4–10 January 2027.</p>`;
 }
 
 // ---------------------------------------------------------------- plan editor
@@ -292,12 +278,6 @@ async function onClick(ev) {
     if (ok) toast('CSV exported.');
     return;
   }
-  if (a === 'regen') {
-    await setSample(true, S.scenario, SAMPLE_TODAY);
-    resetAll();
-    toast('Sample data reset.');
-    return render(rootEl);
-  }
 }
 
 async function onChange(ev) {
@@ -337,23 +317,6 @@ async function onChange(ev) {
     await saveSettings({ ...S.settings, deloadWeeks: [...weeks].sort() });
     resetAll();
     return toast(t.checked ? 'Deload week on: new sessions get half the sets.' : 'Deload week off.');
-  }
-  if (t.id === 'sample') {
-    await setSample(t.checked, S.scenario, SAMPLE_TODAY);
-    resetAll();
-    toast(t.checked ? 'Sample data loaded. Today is pinned to Wed 17 Feb 2027.' : 'Back to your own log.');
-    return render(rootEl);
-  }
-  if (t.id === 'scenario') {
-    await setSample(true, t.value, S.simDate);
-    resetAll();
-    toast(`Scenario loaded: ${SCENARIOS[t.value].label}.`);
-    return render(rootEl);
-  }
-  if (t.id === 'simdate' && D.isISO(t.value)) {
-    setSimDate(t.value);
-    resetAll();
-    return toast(`Today is now ${D.fmt(t.value, { year: true })}.`);
   }
 
   // plan editor fields

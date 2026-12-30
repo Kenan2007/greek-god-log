@@ -1,17 +1,18 @@
 // App state: one in-memory copy of everything, written through to IndexedDB.
 
 import * as DB from './db.js';
-import { todayISO, isISO } from './dates.js';
+import { todayISO } from './dates.js';
 import { DEFAULT_PLAN, DEFAULT_TARGETS, DATES, clone } from './seed.js';
-import { makeSample, SAMPLE_TODAY, SCENARIOS } from './sample.js';
 
 // The log moved to a new database on 30 December 2026 so that everything entered while trying the
 // app out is gone. The old one is deleted on start and is never used again.
 const OLD_DB = 'greek-god-log';
 const REAL_DB = 'greek-god-log-2027';
+// Left over from the sample-data switch, which was removed in version 1.2.
 const SAMPLE_DB = 'greek-god-log-sample';
-const LS = { sample: 'ggl.sample', scenario: 'ggl.scenario', simDate: 'ggl.simDate', lastBackup: 'ggl.lastBackup', epoch: 'ggl.epoch' };
-const EPOCH = '2';
+const OLD_KEYS = ['ggl.sample', 'ggl.scenario', 'ggl.simDate'];
+const LS = { lastBackup: 'ggl.lastBackup', epoch: 'ggl.epoch' };
+const EPOCH = '3';
 
 const dropDB = (name) => new Promise((resolve) => {
   const req = indexedDB.deleteDatabase(name);
@@ -20,9 +21,6 @@ const dropDB = (name) => new Promise((resolve) => {
 
 export const S = {
   db: null,
-  sample: false,
-  scenario: 'keep',
-  simDate: SAMPLE_TODAY,
   plan: null,
   targets: [],
   settings: { deloadWeeks: [] },
@@ -32,8 +30,8 @@ export const S = {
   measurements: [],
 };
 
-/** Today's date. In sample mode the clock is pinned so the fake weeks line up. */
-export const today = () => (S.sample ? S.simDate : todayISO());
+/** Today's date in the phone's time zone. */
+export const today = () => todayISO();
 
 /** Everything the rules and the report need. */
 export const bundle = () => ({ plan: S.plan, targets: S.targets, settings: S.settings, sessions: S.sessions, checkins: S.checkins, waist: S.waist, measurements: S.measurements });
@@ -52,7 +50,7 @@ function adopt(all) {
 
 async function open() {
   if (S.db) S.db.close();
-  S.db = await DB.openDB(S.sample ? SAMPLE_DB : REAL_DB);
+  S.db = await DB.openDB(REAL_DB);
   const all = await DB.loadAll(S.db);
   if (!all.kv.plan) {
     // first start: seed the plan and the nutrition targets
@@ -63,16 +61,15 @@ async function open() {
 }
 
 export async function boot() {
-  if (localStorage.getItem(LS.epoch) !== EPOCH) {
-    // first start of this version: drop the try-out data and the sample switches
+  const seen = localStorage.getItem(LS.epoch);
+  if (seen !== EPOCH) {
+    // first start of this version: drop the try-out data and what the sample-data switch left behind.
+    // The log itself (REAL_DB) is never touched here.
     await Promise.all([dropDB(OLD_DB), dropDB(SAMPLE_DB)]);
-    for (const k of [LS.sample, LS.scenario, LS.simDate, LS.lastBackup]) localStorage.removeItem(k);
+    for (const k of OLD_KEYS) localStorage.removeItem(k);
+    if (seen == null) localStorage.removeItem(LS.lastBackup);
     localStorage.setItem(LS.epoch, EPOCH);
   }
-  S.sample = localStorage.getItem(LS.sample) === '1';
-  S.scenario = SCENARIOS[localStorage.getItem(LS.scenario)] ? localStorage.getItem(LS.scenario) : 'keep';
-  const sim = localStorage.getItem(LS.simDate);
-  S.simDate = isISO(sim) ? sim : SAMPLE_TODAY;
   await open();
   // ask the browser not to evict the data when storage runs low
   try { await navigator.storage?.persist?.(); } catch { /* not supported */ }
@@ -105,7 +102,7 @@ export const saveSettings = (settings) => { S.settings = settings; return DB.put
 // ---- backup
 
 export function exportBackup() {
-  if (!S.sample) localStorage.setItem(LS.lastBackup, new Date().toISOString());
+  localStorage.setItem(LS.lastBackup, new Date().toISOString());
   return {
     app: 'greek-god-log',
     schema: 1,
@@ -135,28 +132,7 @@ export async function importBackup(obj) {
 /** Empties the log and puts the built-in plan and targets back. */
 export async function eraseAll() {
   await DB.replaceAll(S.db, { kv: {}, sessions: [], checkins: [], waist: [], measurements: [] });
-  if (!S.sample) localStorage.removeItem(LS.lastBackup);
+  localStorage.removeItem(LS.lastBackup);
   await open();
 }
 
-// ---- sample data
-
-/** Switches between the real log and a separate database of fake data. The real log is never touched. */
-export async function setSample(on, scenario = S.scenario, simDate = SAMPLE_TODAY) {
-  S.sample = on;
-  S.scenario = scenario;
-  S.simDate = simDate;
-  localStorage.setItem(LS.sample, on ? '1' : '0');
-  localStorage.setItem(LS.scenario, scenario);
-  localStorage.setItem(LS.simDate, simDate);
-  await open();
-  if (on) {
-    const d = makeSample(scenario);
-    await DB.replaceAll(S.db, { kv: { plan: d.plan, targets: d.targets, settings: d.settings }, sessions: d.sessions, checkins: d.checkins, waist: d.waist, measurements: d.measurements });
-    adopt(await DB.loadAll(S.db));
-  }
-}
-export function setSimDate(date) {
-  S.simDate = date;
-  localStorage.setItem(LS.simDate, date);
-}

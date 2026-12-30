@@ -1,6 +1,6 @@
 // App shell: routing between the screens, the tab bar and the service worker.
 
-import { boot, S, today } from './state.js';
+import { boot, today } from './state.js';
 import { $, $$ } from './ui.js';
 import { initTimer } from './timer.js';
 import * as Today from './views/today.js';
@@ -38,7 +38,6 @@ function route() {
     if (a.dataset.route === view) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  $('#sample-badge').hidden = !S.sample;
   window.scrollTo(0, 0);
   lastDay = today();
 }
@@ -52,7 +51,7 @@ async function start() {
   }
   initTimer();
   window.addEventListener('hashchange', route);
-  document.addEventListener('ggl:reset', () => { resetViews(); $('#sample-badge').hidden = !S.sample; });
+  document.addEventListener('ggl:reset', resetViews);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') return Checkin.flush();
     // a new day started while the app sat in the background

@@ -54,7 +54,6 @@ small { font-size: 0.6em; font-weight: 500; color: var(--mist); letter-spacing: 
   padding: calc(env(safe-area-inset-top) + 8px) 16px 0;
 }
 .brand { font: 400 18px/1 var(--display); letter-spacing: 0.02em; text-decoration: none; color: var(--mist); margin-right: auto; }
-.sample-badge { font-size: 13px; font-weight: 600; color: var(--ink); background: var(--bronze); border-radius: 20px; padding: 3px 10px; }
 
 .view { max-width: 600px; margin: 0 auto; padding: 4px 16px 0; overflow-wrap: break-word; }
 .screen-head { padding: 6px 0 4px; }

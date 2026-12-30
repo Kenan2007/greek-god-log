@@ -49,7 +49,7 @@ export async function loadAll(db) {
   return { kv, sessions, checkins, waist, measurements };
 }
 
-/** Replaces the whole database in one transaction (import and sample data). */
+/** Replaces the whole database in one transaction (import and erase). */
 export function replaceAll(db, data) {
   const tx = db.transaction(STORES, 'readwrite');
   for (const s of STORES) tx.objectStore(s).clear();

@@ -1,8 +1,8 @@
-// Fake data for testing: one pre-week Saturday, six full weeks (4 Jan - 14 Feb 2027) and two days of week 7.
+// Test fixture (not part of the app): one pre-week Saturday, six full weeks (4 Jan - 14 Feb 2027) and two days of week 7.
 // Deterministic, so the calorie suggestion for each scenario is known in advance.
 
-import { addDays, dayKey, weekNumber, eachDay } from './dates.js';
-import { DEFAULT_PLAN, DEFAULT_TARGETS, DATES, clone } from './seed.js';
+import { addDays, dayKey, weekNumber, eachDay } from '../js/dates.js';
+import { DEFAULT_PLAN, DEFAULT_TARGETS, DATES, clone } from '../js/seed.js';
 
 export const SAMPLE_TODAY = '2027-02-17'; // a Wednesday in week 7
 const LAST_DAY = '2027-02-16';

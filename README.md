@@ -55,7 +55,7 @@ The home-screen app and Safari keep separate storage on iOS. Log in the home-scr
 | Body | Weekly waist (three readings, the average is stored) and monthly measurements, each value against the 30 December baseline and the good / target / exceptional goals. |
 | Dashboard | Every number in one place: eight key figures, the training calendar for the year, active flags, attendance, weight and waist charts, the goals for 31 December 2027, weekly sets per muscle, food, sleep and pain, and the status and history of each exercise. On a computer it spreads over two columns. |
 | Report | This week, last week, this month, last month or a custom range, with a **Copy report** button. |
-| Settings (gear icon) | Edit the plan and the nutrition targets, mark a deload week, export and import a backup, export all sets as CSV, load sample data, erase everything. |
+| Settings (gear icon) | Edit the plan and the nutrition targets, mark a deload week, export and import a backup, export all sets as CSV, erase everything. |
 
 ## The training calendar
 
@@ -106,22 +106,6 @@ Changing the nutrition targets in Settings takes effect from the date you pick; 
 
 **Report status per exercise**: progressed / held / regressed against the first session in the period, or against the session before the period when the period holds only one (the normal case for a weekly report). "Stalled" and "capped" override. "Regressed" and "lighter load, more reps" were added so a drop is not reported as held.
 
-## Sample data
-
-Settings → Sample data loads six weeks of fake data (1 January to 16 February 2027) into a separate database and pins "today" to Wednesday 17 February 2027. Your real log is not touched and returns when you switch it off. The scenarios cover every branch of the calorie rule:
-
-| Scenario | Calorie rule |
-|---|---|
-| On track | Keep calories. |
-| Gaining too slowly | Add 100 kcal. |
-| Gaining too fast | Cut 100–150 kcal. |
-| Waist reaches 85 cm | Hold calories. |
-| Waist 85.5 cm two weeks running | Cut 200 kcal. |
-| Eating off plan | Eat the plan consistently first. No calorie change. |
-| Worn down, lifts dropping | Keep calories, plus the deload suggestion. |
-
-The default scenario also raises the bar-limit hint, a stall, a capped exercise, the adjustable-dumbbell flag and a pain flag.
-
 ## Files
 
 ```
@@ -131,13 +115,12 @@ js/app.js               routing and service worker registration
 js/logic.js             all rules (pure functions)
 js/report.js            Markdown report (pure)
 js/seed.js              baseline, goals, targets, key dates, the plan
-js/sample.js            fake data and scenarios
 js/dates.js             week and date helpers
 js/db.js, js/state.js   IndexedDB and in-memory state, backup
 js/views/*.js           the six screens (dashboard.js is the Dashboard tab)
 sw.js                   offline cache
 manifest.webmanifest    install metadata
-tests/                  unit tests (node --test)
+tests/                  unit tests (node --test); fixture.js builds six weeks of test data for them
 tools/serve.mjs         local test server
 ```
 
