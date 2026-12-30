@@ -1,0 +1,11 @@
+{
+  "name": "greek-god-log",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mobile-first training log for the 2027 plan. Static site, offline, no backend.",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test"
+  }
+}
