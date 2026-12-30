@@ -77,7 +77,8 @@ function resolve() {
   const day = S.plan.days[dk];
   let session = existing.find((s) => s.dayKey === dk) || null;
   V.saved = !!session;
-  if (!session && day.kind === 'lift') session = buildDraft(date, dk);
+  // nothing is offered before the first session on 2 January 2027, unless a session was picked by hand
+  if (!session && day.kind === 'lift' && (V.override[date] || date >= DATES.firstSession)) session = buildDraft(date, dk);
   V.session = session;
   V.dayKey = dk;
   V.weight = L.currentWeight(S.checkins, date);
@@ -284,6 +285,8 @@ export function render(root) {
   const day = S.plan.days[V.dayKey];
   const flags = V.date === now ? L.activeFlags(bundle(), now) : [];
   const weighed = S.checkins.some((c) => c.date === V.date && c.weight != null);
+  // before 1 January 2027 there is no plan to follow yet
+  const early = !V.session && V.date < DATES.foodStart;
   let body;
   if (V.session) {
     if (V.openKey !== V.session.id) {
@@ -300,18 +303,22 @@ export function render(root) {
       ${pickerHTML()}`;
   } else {
     const tennisDone = S.checkins.some((c) => c.date === V.date && c.tennisDone);
+    const tennis = L.plannedKind(S.plan, V.date) === 'tennis';
+    const words = early
+      ? `The plan starts on ${D.fmt(DATES.foodStart, { long: true, year: true })} with the food plan and tennis. The first lifting session is on ${D.fmt(DATES.firstSession, { long: true })}.`
+      : tennis ? `Tennis, ${day.minutes} minutes. No lifting.${tennisDone ? ' Logged.' : ''}` : 'Nothing planned. Rest.';
     body = `
       <section class="card offday">
-        <p>${day.kind === 'tennis' ? `Tennis, ${day.minutes} minutes. No lifting.${tennisDone ? ' Logged.' : ''}` : 'Nothing planned. Rest.'}</p>
-        ${day.kind === 'tennis' && !tennisDone ? '<a class="btn primary" href="#/checkin">Log tennis in the check-in</a>' : ''}
-        <button type="button" class="btn" data-act="switch">Do a lifting session instead</button>
+        <p>${words}</p>
+        ${tennis && !tennisDone ? '<a class="btn primary" href="#/checkin">Log tennis in the check-in</a>' : ''}
+        <button type="button" class="btn" data-act="switch">${early ? 'Do a lifting session anyway' : 'Do a lifting session instead'}</button>
       </section>
       ${pickerHTML()}`;
   }
   root.innerHTML = `
     <header class="screen-head">
       ${dateNav(V.date, now, `${D.fmt(V.date)}, ${D.weekLabel(V.date).toLowerCase()}`)}
-      <h1>${esc(V.session ? V.session.title : day.title)}</h1>
+      <h1>${esc(V.session ? V.session.title : early ? 'The plan has not started yet' : day.title)}</h1>
       ${weekStripHTML()}
     </header>
     ${flags.length || (V.date === now && !weighed) ? `<div class="pills">

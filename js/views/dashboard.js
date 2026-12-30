@@ -123,9 +123,11 @@ function calendarHTML(now) {
   const from = D.weekStart(`${year}-01-01`);
   const to = D.weekEnd(`${year}-12-31`);
   const days = L.trainingCalendar(bundle(), from, to, now);
-  calDays = new Map(days.map((d) => [d.date, d]));
+  // the calendar shows 1 January to 31 December; the days that only fill up the first and last week stay empty
+  const first = `${year}-01-01`;
+  calDays = new Map(days.filter((d) => d.date >= first && d.date <= `${year}-12-31`).map((d) => [d.date, d]));
   if (!calDays.has(V.day)) V.day = calDays.has(now) ? now : null;
-  const focus = V.day || (calDays.has(now) ? now : days[0].date);
+  const focus = V.day || (calDays.has(now) ? now : first);
 
   let cells = '';
   let months = '';
@@ -143,6 +145,7 @@ function calendarHTML(now) {
       if (d.missed) st.missed++;
       if (d.planned === 'lift' && d.date <= now && (d.date < now || d.lift)) st.planned++;
     }
+    if (!inYear) return;
     const cls = [`lv-${d.level}`, d.level === 1 ? 'is-ball' : '', d.missed ? 'is-missed' : '', d.date === now ? 'is-today' : '', d.future ? 'is-future' : ''].filter(Boolean).join(' ');
     cells += `<button type="button" class="cal-cell ${cls}" style="grid-column:${col};grid-row:${row}" data-day="${d.date}" tabindex="${d.date === focus ? 0 : -1}" aria-pressed="${d.date === V.day}" aria-label="${esc(`${D.fmt(d.date, { year: true })}. ${dayText(d, now)}`)}" title="${esc(`${D.fmt(d.date)}: ${dayText(d, now)}`)}"></button>`;
   });
@@ -480,7 +483,7 @@ export function render(root) {
   const now = today();
   V.week ??= D.weekStart(now);
   root.innerHTML = `
-<header class="screen-head"><h1>Dashboard</h1><p class="sub">${D.fmt(now, { long: true, year: true })}, ${D.weekLabel(now).toLowerCase()}</p></header>
+<header class="screen-head"><h1>Dashboard</h1><p class="sub">${D.fmt(now, { long: true, year: true })}, ${now < DATES.foodStart ? `the plan starts in ${plural(D.diffDays(DATES.foodStart, now), 'day', 'days')}` : D.weekLabel(now).toLowerCase()}</p></header>
     <nav class="jump" aria-label="Sections">
       ${[['cal-card', 'Calendar'], ['flags-card', 'Flags'], ['weight-card', 'Weight'], ['goals-card', 'Goals'], ['food-card', 'Food'], ['sleep-card', 'Sleep'], ['exlist-card', 'Exercises']].map(([id, name]) => `<button type="button" class="chip" data-jump="${id}">${name}</button>`).join('')}
     </nav>

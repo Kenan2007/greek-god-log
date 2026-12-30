@@ -80,7 +80,7 @@ function mainHTML() {
       <button type="button" class="btn quiet-danger" data-act="erase">Erase everything</button>
     </section>
 
-    <p class="fine about">Greek God Log 1.2. Data stays on this device. Weeks run Monday to Sunday; week 1 is 4–10 January 2027.</p>`;
+    <p class="fine about">Greek God Log 1.3. Data stays on this device. Weeks run Monday to Sunday; week 1 is 4–10 January 2027.</p>`;
 }
 
 // ---------------------------------------------------------------- plan editor
