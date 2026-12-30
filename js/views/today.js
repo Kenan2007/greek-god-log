@@ -239,7 +239,7 @@ function cardHTML(gi) {
 function weekStripHTML() {
   const ws = D.weekStart(V.date);
   const now = today();
-  return `<nav class="colonnade" aria-label="This week">${D.DAY_KEYS.map((dk, i) => {
+  return `<nav class="week" aria-label="This week">${D.DAY_KEYS.map((dk, i) => {
     const d = D.addDays(ws, i);
     let kind = S.plan.days[dk].kind;
     // nothing is planned before the plan starts (tennis 1 January, first session 2 January 2027)
@@ -249,14 +249,15 @@ function weekStripHTML() {
     const isDone = lifted || (kind === 'tennis' && played);
     const what = lifted ? 'lifting done' : kind === 'lift' ? 'lifting planned' : kind === 'tennis' ? (played ? 'tennis done' : 'tennis planned') : 'rest';
     return `<button type="button" class="col col-${lifted ? 'lift' : kind}${isDone ? ' is-done' : ''}${d === V.date ? ' is-view' : ''}${d === now ? ' is-today' : ''}${d < now && !isDone && kind !== 'rest' ? ' is-missed' : ''}" data-goto="${d}" aria-label="${D.fmt(d, { long: true })}, ${what}"${d === V.date ? ' aria-current="date"' : ''}>
-      <span class="col-mark" aria-hidden="true"></span><span class="col-day" aria-hidden="true">${D.DAY_NAMES[i][0]}</span>
+      <span class="col-day" aria-hidden="true">${D.DAY_NAMES[i][0]}</span><span class="col-num" aria-hidden="true">${Number(d.slice(8))}</span><span class="col-mark" aria-hidden="true"></span>
     </button>`;
   }).join('')}</nav>`;
 }
 
 function progressHTML() {
   const c = L.sessionSetCounts(V.session);
-  return `<strong>${c.done}</strong> of ${c.planned} sets done${V.session.finishedAt ? ', session finished' : ''}`;
+  const share = c.planned ? Math.min(100, Math.round((c.done / c.planned) * 100)) : 0;
+  return `<strong>${c.done}</strong> of ${c.planned} sets done${V.session.finishedAt ? ', session finished' : ''}<span class="progress-bar" aria-hidden="true"><i style="width:${share}%"></i></span>`;
 }
 
 function actionsHTML() {

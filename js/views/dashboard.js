@@ -277,7 +277,7 @@ function goalsHTML(now) {
         </li>`;
       }).join('')}
     </ul>
-    <p class="fine">On each line: the grey mark is the baseline, the bronze marks are good, target and exceptional, the green dot is now.</p>
+    <p class="fine">On each line: the grey mark is the baseline, the white marks are good, target and exceptional, the blue dot is now.</p>
   </section>`;
 }
 
