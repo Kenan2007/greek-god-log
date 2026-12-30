@@ -4,10 +4,10 @@ import { S, today, saveSession, deleteSession, bundle } from '../state.js';
 import * as L from '../logic.js';
 import * as D from '../dates.js';
 import { $, esc, num, toast, confirmDialog, dateNav } from '../ui.js';
-import { startRest } from '../timer.js';
+import { startRest, stopRest } from '../timer.js';
 import { LIMITS, DATES } from '../seed.js';
 
-const V = { date: null, override: {}, session: null, saved: false, groups: [], hints: [], weight: null, loadEdit: null, noteOpen: new Set(), picker: false };
+const V = { date: null, override: {}, session: null, saved: false, groups: [], hints: [], weight: null, loadEdit: null, noteOpen: new Set(), picker: false, open: null, openKey: null };
 let rootEl = null;
 
 export function resetToday() {
@@ -16,6 +16,13 @@ export function resetToday() {
   V.loadEdit = null;
   V.noteOpen = new Set();
   V.picker = false;
+  V.openKey = null;
+}
+
+/** Opens the Today screen on another date (used by the dashboard calendar). */
+export function showDate(date) {
+  resetToday();
+  V.date = date;
 }
 
 const kgTxt = (x) => L.kg(Number(x) || 0);
@@ -118,8 +125,7 @@ function hintHTML(ei) {
 function limitHTML(e) {
   if (e.type !== 'vest_pullup') return '';
   const max = L.pullupMax(V.weight.avg);
-  return `<p class="limit">Max vest load today <strong>${kgTxt(max.usable)} kg</strong>
-    <span>${LIMITS.bar} kg bar − ${LIMITS.clothes} kg clothes − ${V.weight.avg.toFixed(1)} kg (${esc(V.weight.source)})</span></p>`;
+  return `<p class="limit">Max vest load today <strong>${kgTxt(max.usable)} kg</strong></p>`;
 }
 
 function rowHTML(ei, si, tag) {
@@ -156,7 +162,7 @@ function rowHTML(ei, si, tag) {
       </div>` : ''}
     ${over ? `<p class="warn">Over the ${LIMITS.bar} kg bar limit. Max vest load is ${kgTxt(L.pullupMax(V.weight.avg).usable)} kg.</p>` : ''}
     ${isLast && e.rirLo != null ? `<div class="rir">
-        <span>Reps left in the tank on the last set (RIR)</span>
+        <span>Reps left on the last set (RIR)</span>
         <div class="seg" role="group" aria-label="Reps in reserve on the last set">
           ${[0, 1, 2, 3, 4].map((r) => `<button type="button" data-act="rir" data-v="${r}" aria-pressed="${s.rir === r}">${r === 4 ? '4+' : r}</button>`).join('')}
         </div>
@@ -174,15 +180,40 @@ function footHTML(ei, withName) {
     ${open ? `<textarea class="note-input" data-note="${ei}" rows="2" placeholder="Note for the coach">${esc(e.note)}</textarea>` : e.note ? `<p class="note">${esc(e.note)}</p>` : ''}`;
 }
 
+const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const groupDone = (gi) => V.groups[gi].indices.every((ei) => V.session.exercises[ei].sets.every((s) => s.done));
+const groupRated = (gi) => V.groups[gi].indices.every((ei) => {
+  const e = V.session.exercises[ei];
+  return e.rirLo == null || e.sets.at(-1).rir != null;
+});
+
+/** The row that is always visible: name, one line of detail and how many sets are done. Tapping it opens or closes the card. */
+function headHTML(gi, title, line) {
+  const sets = V.groups[gi].indices.flatMap((ei) => V.session.exercises[ei].sets);
+  const done = sets.filter((s) => s.done).length;
+  const complete = done === sets.length;
+  return `<header class="ex-head" data-act="toggle" data-gi="${gi}">
+      <div class="ex-title">
+        <h2><button type="button" class="ex-toggle" aria-expanded="${V.open === gi}">${esc(title)}</button></h2>
+        <p class="rx">${esc(line)}</p>
+      </div>
+      <span class="ex-count${complete ? ' is-done' : ''}" role="img" aria-label="${done} of ${sets.length} sets done">${complete ? CHECK : `${done}<small>/${sets.length}</small>`}</span>
+    </header>`;
+}
+
 function cardHTML(gi) {
   const g = V.groups[gi];
   const exs = g.indices.map((ei) => V.session.exercises[ei]);
-  const complete = exs.every((e) => e.sets.every((s) => s.done));
+  const complete = groupDone(gi);
+  const open = V.open === gi;
+  const cls = `ex${complete ? ' is-complete' : ''}${open ? ' is-open' : ''}`;
   if (!g.group || g.indices.length === 1) {
     const ei = g.indices[0];
     const e = exs[0];
-    return `<section class="ex${complete ? ' is-complete' : ''}" data-card="${gi}">
-      <header class="ex-head"><h2>${esc(e.name)}</h2><p class="rx">${esc(rxText(e))}</p></header>
+    const sum = L.summarize(e);
+    if (!open) return `<section class="${cls}" data-card="${gi}">${headHTML(gi, e.name, sum ? L.entryText({ entry: e, sum }, { rir: false }) : rxText(e))}</section>`;
+    return `<section class="${cls}" data-card="${gi}">
+      ${headHTML(gi, e.name, rxText(e))}
       ${limitHTML(e)}${hintHTML(ei)}
       ${e.cue ? `<p class="cue">${esc(e.cue)}</p>` : ''}
       <ol class="sets">${e.sets.map((_, si) => rowHTML(ei, si)).join('')}</ol>
@@ -195,8 +226,9 @@ function cardHTML(gi) {
   for (let r = 0; r < rounds; r++) {
     body += `<div class="round"><h3>Round ${r + 1}</h3><ol class="sets">${g.indices.map((ei) => (V.session.exercises[ei].sets[r] ? rowHTML(ei, r, V.session.exercises[ei].name) : '')).join('')}</ol></div>`;
   }
-  return `<section class="ex is-superset${complete ? ' is-complete' : ''}" data-card="${gi}">
-    <header class="ex-head"><h2>Superset ${esc(g.group)}</h2><p class="rx">${rounds} rounds, rest ${rest} s after each round</p></header>
+  if (!open) return `<section class="${cls} is-superset" data-card="${gi}">${headHTML(gi, `Superset ${g.group}`, exs.map((e) => e.name).join(' + '))}</section>`;
+  return `<section class="${cls} is-superset" data-card="${gi}">
+    ${headHTML(gi, `Superset ${g.group}`, `${rounds} rounds, rest ${rest} s after each round`)}
     ${g.indices.map((ei) => `<div class="member"><h3>${esc(V.session.exercises[ei].name)}</h3><p class="rx">${esc(rxText(V.session.exercises[ei], true))}</p>${hintHTML(ei)}</div>`).join('')}
     ${body}
     ${g.indices.map((ei) => footHTML(ei, true)).join('')}
@@ -229,8 +261,10 @@ function progressHTML() {
 function actionsHTML() {
   const c = L.sessionSetCounts(V.session);
   return `${V.session.finishedAt ? '' : `<button type="button" class="btn primary" data-act="finish"${c.done ? '' : ' disabled'}>Finish session</button>`}
-    <button type="button" class="btn" data-act="switch">Do a different session</button>
-    ${V.saved ? '<button type="button" class="btn quiet-danger" data-act="delete-session">Delete this session</button>' : ''}`;
+    <div class="row-links">
+      <button type="button" class="link" data-act="switch">Do a different session</button>
+      ${V.saved ? '<button type="button" class="link is-danger" data-act="delete-session">Delete this session</button>' : ''}
+    </div>`;
 }
 
 function pickerHTML() {
@@ -252,10 +286,16 @@ export function render(root) {
   const weighed = S.checkins.some((c) => c.date === V.date && c.weight != null);
   let body;
   if (V.session) {
+    if (V.openKey !== V.session.id) {
+      // a new day or another session: open the first exercise that still has sets to do
+      V.openKey = V.session.id;
+      const first = V.groups.findIndex((_, gi) => !groupDone(gi));
+      V.open = first >= 0 ? first : null;
+    }
     body = `
       <p class="progress-line" id="progress">${progressHTML()}</p>
       ${V.session.deload ? '<p class="banner">Deload week: half the sets, stop at RIR 3–4.</p>' : ''}
-      ${V.groups.map((_, gi) => cardHTML(gi)).join('')}
+      <div id="cards">${V.groups.map((_, gi) => cardHTML(gi)).join('')}</div>
       <div class="session-actions" id="actions">${actionsHTML()}</div>
       ${pickerHTML()}`;
   } else {
@@ -274,8 +314,10 @@ export function render(root) {
       <h1>${esc(V.session ? V.session.title : day.title)}</h1>
       ${weekStripHTML()}
     </header>
-    ${flags.length ? `<a class="pill" href="#/progress">${flags.length} ${flags.length === 1 ? 'flag' : 'flags'} for the coach</a>` : ''}
-    ${V.date === now && !weighed ? '<a class="pill is-quiet" href="#/checkin">Log this morning’s weight</a>' : ''}
+    ${flags.length || (V.date === now && !weighed) ? `<div class="pills">
+      ${flags.length ? `<a class="pill" href="#/dashboard">${flags.length} ${flags.length === 1 ? 'flag' : 'flags'} for the coach</a>` : ''}
+      ${V.date === now && !weighed ? '<a class="pill is-quiet" href="#/checkin">Log weight</a>' : ''}
+    </div>` : ''}
     ${body}`;
 }
 
@@ -292,6 +334,34 @@ function refresh(ei) {
   if (card) card.outerHTML = cardHTML(gi);
   $('#progress', rootEl).innerHTML = progressHTML();
   $('#actions', rootEl).innerHTML = actionsHTML();
+}
+
+function renderCards() {
+  $('#cards', rootEl).innerHTML = V.groups.map((_, gi) => cardHTML(gi)).join('');
+}
+
+/** Scrolls a card to the top of the screen when it is not comfortably in view. */
+function bringUp(gi) {
+  const el = $(`[data-card="${gi}"]`, rootEl);
+  if (!el) return;
+  const top = el.getBoundingClientRect().top;
+  if (top < 8 || top > window.innerHeight * 0.45) window.scrollTo({ top: window.scrollY + top - 12, behavior: 'smooth' });
+}
+
+/** Once every set of the open card is done and rated, it closes and the next open exercise takes its place. */
+function advance(ei) {
+  const gi = V.groups.findIndex((g) => g.indices.includes(ei));
+  const id = V.session.id;
+  if (V.open !== gi || !groupDone(gi) || !groupRated(gi)) return;
+  setTimeout(() => {
+    if (!rootEl?.isConnected || V.session?.id !== id || V.open !== gi || !groupDone(gi) || !groupRated(gi)) return;
+    const order = [...V.groups.keys()];
+    const next = [...order.slice(gi + 1), ...order.slice(0, gi)].find((i) => !groupDone(i));
+    V.open = next ?? null;
+    V.loadEdit = null;
+    renderCards();
+    if (next != null) bringUp(next);
+  }, 550);
 }
 
 function setField(e, si, field, value) {
@@ -322,6 +392,14 @@ async function onClick(ev) {
   }
   const act = ev.target.closest('[data-act]');
   if (!act) return;
+  if (act.dataset.act === 'toggle') {
+    const gi = Number(act.dataset.gi);
+    V.open = V.open === gi ? null : gi;
+    V.loadEdit = null;
+    renderCards();
+    if (V.open != null) bringUp(gi);
+    return;
+  }
   const setEl = act.closest('.set');
   const ei = setEl ? Number(setEl.dataset.ei) : Number(act.dataset.ei);
   const si = setEl ? Number(setEl.dataset.si) : null;
@@ -339,14 +417,17 @@ async function onClick(ev) {
     const s = e.sets[si];
     s.done = !s.done;
     if (s.done) {
-      startRest(e.rest, e.name);
-      if (V.session.exercises.every((x) => x.sets.every((y) => y.done)) && !V.session.finishedAt) {
+      const allDone = V.session.exercises.every((x) => x.sets.every((y) => y.done));
+      // no rest to time after the very last set of the session
+      if (allDone) stopRest(); else startRest(e.rest, e.name);
+      if (allDone && !V.session.finishedAt) {
         V.session.finishedAt = new Date().toISOString();
         toast('Every set done. Session finished.');
       }
     }
     persist();
-    return refresh(ei);
+    refresh(ei);
+    return advance(ei);
   }
   if (a === 'load') {
     const same = V.loadEdit && V.loadEdit.ei === ei && V.loadEdit.si === si;
@@ -364,7 +445,8 @@ async function onClick(ev) {
     const v = Number(act.dataset.v);
     e.sets[si].rir = e.sets[si].rir === v ? null : v;
     persist();
-    return refresh(ei);
+    refresh(ei);
+    return advance(ei);
   }
   if (a === 'apply') {
     const sug = V.hints[ei]?.suggest;

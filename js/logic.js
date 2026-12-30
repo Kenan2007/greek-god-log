@@ -486,6 +486,118 @@ export function weeklySets(sessions, plan, ws) {
   return muscles.map((m) => ({ muscle: m, done: done[m] || 0, planned: planned[m] || 0 }));
 }
 
+// ---------------------------------------------------------------- training calendar and dashboard numbers
+
+/** What the plan asks for on a date. Nothing is planned before the plan starts. */
+export function plannedKind(plan, date) {
+  const kind = plan.days[dayKey(date)]?.kind || 'rest';
+  if (kind === 'lift' && date < DATES.firstSession) return 'rest';
+  if (kind === 'tennis' && date < DATES.foodStart) return 'rest';
+  return kind;
+}
+
+/**
+ * One entry per day for the calendar.
+ * level: 0 nothing, 1 tennis only, 2 lifting with under half the sets, 3 half or more, 4 every set.
+ * missed: a planned lifting day that has passed without a session, in a week that came up short
+ * (a session moved to another day of the same week is not a miss).
+ */
+export function trainingCalendar(data, from, to, today) {
+  const lifted = new Map();
+  for (const s of data.sessions) {
+    const c = sessionSetCounts(s);
+    if (!c.done) continue;
+    const cur = lifted.get(s.date) || { done: 0, planned: 0, titles: [], deload: false };
+    cur.done += c.done;
+    cur.planned += c.planned;
+    cur.titles.push(s.title);
+    cur.deload = cur.deload || !!s.deload;
+    lifted.set(s.date, cur);
+  }
+  const tennis = new Map(data.checkins.filter((c) => c.tennisDone).map((c) => [c.date, c]));
+  const days = eachDay(from, to).map((date) => {
+    const lift = lifted.get(date) || null;
+    const t = tennis.get(date) || null;
+    const share = lift ? lift.done / lift.planned : 0;
+    return {
+      date,
+      planned: plannedKind(data.plan, date),
+      lift,
+      tennis: t ? { minutes: t.tennisMin ?? null, feel: t.tennisFeel ?? null } : null,
+      level: lift ? (share >= 1 ? 4 : share >= 0.5 ? 3 : 2) : t ? 1 : 0,
+      missed: false,
+      future: date > today,
+    };
+  });
+  const weeks = new Map();
+  for (const d of days) {
+    const ws = weekStart(d.date);
+    if (!weeks.has(ws)) weeks.set(ws, []);
+    weeks.get(ws).push(d);
+  }
+  for (const week of weeks.values()) {
+    const past = week.filter((d) => d.date < today);
+    const open = past.filter((d) => d.planned === 'lift' && !d.lift);
+    const extra = week.filter((d) => d.date <= today && d.lift && d.planned !== 'lift').length;
+    open.slice(0, Math.max(0, open.length - extra)).forEach((d) => { d.missed = true; });
+  }
+  return days;
+}
+
+/**
+ * Weeks in a row with every planned lifting session done. A week that is still running never adds
+ * to the run, and breaks it only once a planned session in it has been missed.
+ */
+export function fullWeekRun(sessions, plan, today) {
+  let current = 0;
+  let best = 0;
+  let full = 0;
+  for (let ws = weekStart(DATES.firstSession); ws <= today; ws = addDays(ws, 7)) {
+    const end = addDays(ws, 6);
+    const a = attendance(sessions, plan, ws, end, today);
+    if (!a.planned && !a.done) continue;
+    const ok = a.done >= a.planned;
+    if (end > today) {
+      if (!ok) current = 0;
+      continue;
+    }
+    if (ok) { current++; full++; } else current = 0;
+    best = Math.max(best, current);
+  }
+  return { current, best: Math.max(best, current), full };
+}
+
+/** Sessions, sets and tennis up to a date. */
+export function trainingTotals(sessions, checkins, upTo) {
+  const done = sessions.filter((s) => s.date <= upTo && isAttended(s));
+  const played = checkins.filter((c) => c.date <= upTo && c.tennisDone);
+  return {
+    sessions: done.length,
+    sets: done.reduce((a, s) => a + sessionSetCounts(s).done, 0),
+    tennis: played.length,
+    tennisMinutes: played.reduce((a, c) => a + (Number(c.tennisMin) || 0), 0),
+  };
+}
+
+/** Averages over the days that have a value, in the `days` days ending on `asOf`. */
+export function recentAverages(checkins, asOf, days = 7) {
+  const from = addDays(asOf, -(days - 1));
+  const rows = checkins.filter((c) => c.date >= from && c.date <= asOf);
+  const avg = (key) => {
+    const v = rows.filter((c) => c[key] != null && !Number.isNaN(Number(c[key]))).map((c) => Number(c[key]));
+    return v.length ? { avg: mean(v), n: v.length } : null;
+  };
+  return {
+    from,
+    days,
+    sleep: avg('sleep'),
+    kcal: avg('kcal'),
+    protein: avg('protein'),
+    creatineDays: rows.filter((c) => c.creatine).length,
+    painMax: Math.max(0, ...rows.flatMap((c) => JOINTS.map((j) => Number(c.pain?.[j]) || 0))),
+  };
+}
+
 // ---------------------------------------------------------------- goals
 
 /** Where a value sits against good / target / exceptional. */

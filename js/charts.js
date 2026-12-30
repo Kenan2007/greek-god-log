@@ -19,8 +19,8 @@ function niceTicks(lo, hi, count = 4) {
 /**
  * @param el   container element
  * @param cfg  { series: [{ name, kind: 'line' | 'dots', cls, points: [{ x, y }] }],
- *               refs: [{ y, label, cls }], marks: [{ x, label }],
- *               xFmt(x), yFmt(y), xTitle, height, label }
+ *               refs: [{ y, label, cls, at: 'start' to put the label on the left }], marks: [{ x, label }],
+ *               xFmt(x), yFmt(y), yTick(y) for shorter axis labels, xTitle, height, label }
  */
 export function lineChart(el, cfg) {
   const H = cfg.height || 210;
@@ -43,10 +43,11 @@ export function lineChart(el, cfg) {
   const py = (y) => M.t + (1 - (y - y0) / (y1 - y0)) * (H - M.t - M.b);
   const yFmt = cfg.yFmt || ((v) => String(v));
   const xFmt = cfg.xFmt || ((v) => String(v));
+  const yTick = cfg.yTick || yFmt;
 
   let svg = '';
   for (const t of niceTicks(y0, y1)) {
-    svg += `<line class="grid" x1="${M.l}" x2="${W - M.r}" y1="${py(t)}" y2="${py(t)}"/><text class="axis" x="${M.l - 6}" y="${py(t) + 4}" text-anchor="end">${esc(yFmt(t))}</text>`;
+    svg += `<line class="grid" x1="${M.l}" x2="${W - M.r}" y1="${py(t)}" y2="${py(t)}"/><text class="axis" x="${M.l - 6}" y="${py(t) + 4}" text-anchor="end">${esc(yTick(t))}</text>`;
   }
   const nx = Math.min(4, Math.round(x1 - x0) + 1);
   for (let i = 0; i < nx; i++) {
@@ -57,7 +58,7 @@ export function lineChart(el, cfg) {
     svg += `<line class="mark" x1="${px(m.x)}" x2="${px(m.x)}" y1="${M.t}" y2="${H - M.b}"/><text class="mark-label" x="${px(m.x) + 4}" y="${M.t + 10}">${esc(m.label)}</text>`;
   }
   for (const r of cfg.refs || []) {
-    svg += `<line class="ref ${r.cls || ''}" x1="${M.l}" x2="${W - M.r}" y1="${py(r.y)}" y2="${py(r.y)}"/><text class="ref-label ${r.cls || ''}" x="${W - M.r}" y="${py(r.y) - 5}" text-anchor="end">${esc(r.label)}</text>`;
+    svg += `<line class="ref ${r.cls || ''}" x1="${M.l}" x2="${W - M.r}" y1="${py(r.y)}" y2="${py(r.y)}"/><text class="ref-label ${r.cls || ''}" x="${r.at === 'start' ? M.l + 2 : W - M.r}" y="${py(r.y) - 5}" text-anchor="${r.at === 'start' ? 'start' : 'end'}">${esc(r.label)}</text>`;
   }
   for (const s of cfg.series) {
     if (s.kind === 'line') {

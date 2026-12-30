@@ -5,9 +5,18 @@ import { todayISO, isISO } from './dates.js';
 import { DEFAULT_PLAN, DEFAULT_TARGETS, DATES, clone } from './seed.js';
 import { makeSample, SAMPLE_TODAY, SCENARIOS } from './sample.js';
 
-const REAL_DB = 'greek-god-log';
+// The log moved to a new database on 30 December 2026 so that everything entered while trying the
+// app out is gone. The old one is deleted on start and is never used again.
+const OLD_DB = 'greek-god-log';
+const REAL_DB = 'greek-god-log-2027';
 const SAMPLE_DB = 'greek-god-log-sample';
-const LS = { sample: 'ggl.sample', scenario: 'ggl.scenario', simDate: 'ggl.simDate', lastBackup: 'ggl.lastBackup' };
+const LS = { sample: 'ggl.sample', scenario: 'ggl.scenario', simDate: 'ggl.simDate', lastBackup: 'ggl.lastBackup', epoch: 'ggl.epoch' };
+const EPOCH = '2';
+
+const dropDB = (name) => new Promise((resolve) => {
+  const req = indexedDB.deleteDatabase(name);
+  req.onsuccess = req.onerror = req.onblocked = () => resolve();
+});
 
 export const S = {
   db: null,
@@ -54,6 +63,12 @@ async function open() {
 }
 
 export async function boot() {
+  if (localStorage.getItem(LS.epoch) !== EPOCH) {
+    // first start of this version: drop the try-out data and the sample switches
+    await Promise.all([dropDB(OLD_DB), dropDB(SAMPLE_DB)]);
+    for (const k of [LS.sample, LS.scenario, LS.simDate, LS.lastBackup]) localStorage.removeItem(k);
+    localStorage.setItem(LS.epoch, EPOCH);
+  }
   S.sample = localStorage.getItem(LS.sample) === '1';
   S.scenario = SCENARIOS[localStorage.getItem(LS.scenario)] ? localStorage.getItem(LS.scenario) : 'keep';
   const sim = localStorage.getItem(LS.simDate);
@@ -115,6 +130,13 @@ export async function importBackup(obj) {
   const d = readBackup(obj);
   await DB.replaceAll(S.db, d);
   adopt(await DB.loadAll(S.db));
+}
+
+/** Empties the log and puts the built-in plan and targets back. */
+export async function eraseAll() {
+  await DB.replaceAll(S.db, { kv: {}, sessions: [], checkins: [], waist: [], measurements: [] });
+  if (!S.sample) localStorage.removeItem(LS.lastBackup);
+  await open();
 }
 
 // ---- sample data

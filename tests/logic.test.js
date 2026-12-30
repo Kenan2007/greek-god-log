@@ -390,3 +390,79 @@ describe('pain and goals', () => {
     assert.equal(L.goalStatus('shoulders', 127.5), 'exceptional');
   });
 });
+
+describe('training calendar', () => {
+  const full = (date) => session(date, 'tue-flat-pushup', 20, [10, 10, 10, 10]);
+  const part = (date, done) => {
+    const s = session(date, 'tue-flat-pushup', 20, [10, 10, 10, 10]);
+    s.exercises[0].sets.forEach((x, i) => { x.done = i < done; });
+    return s;
+  };
+  test('levels: tennis 1, under half 2, half or more 3, every set 4', () => {
+    const data = {
+      plan: plan(),
+      sessions: [full('2027-01-05'), part('2027-01-06', 1), part('2027-01-07', 2)],
+      checkins: days('2027-01-04', '2027-01-04', { tennisDone: true, tennisMin: 60 }),
+    };
+    const cal = L.trainingCalendar(data, '2027-01-04', '2027-01-10', '2027-01-08');
+    assert.deepEqual(cal.map((d) => d.level), [1, 4, 2, 3, 0, 0, 0]);
+    assert.equal(cal[0].tennis.minutes, 60);
+    assert.equal(cal[1].lift.done, 4);
+    assert.equal(cal[6].future, true);
+  });
+  test('a planned lifting day that passed without a session is missed, today is not', () => {
+    const data = { plan: plan(), sessions: [full('2027-01-05')], checkins: [] };
+    const cal = L.trainingCalendar(data, '2027-01-04', '2027-01-10', '2027-01-07');
+    const missed = cal.filter((d) => d.missed).map((d) => d.date);
+    assert.deepEqual(missed, ['2027-01-06']);
+  });
+  test('a session moved to another day of the week is not a miss', () => {
+    const moved = { ...full('2027-01-08'), id: '2027-01-08_thu', dayKey: 'thu' };
+    const data = { plan: plan(), sessions: [full('2027-01-05'), full('2027-01-06'), moved, full('2027-01-09')], checkins: [] };
+    const cal = L.trainingCalendar(data, '2027-01-04', '2027-01-10', '2027-01-10');
+    assert.equal(cal.filter((d) => d.missed).length, 0);
+  });
+  test('nothing is planned or missed before the first session on 2 January 2027', () => {
+    assert.equal(L.plannedKind(plan(), '2026-12-29'), 'rest');
+    assert.equal(L.plannedKind(plan(), '2027-01-01'), 'tennis');
+    assert.equal(L.plannedKind(plan(), '2027-01-02'), 'lift');
+    const cal = L.trainingCalendar({ plan: plan(), sessions: [], checkins: [] }, '2026-12-28', '2027-01-03', '2027-01-03');
+    assert.deepEqual(cal.filter((d) => d.missed).map((d) => d.date), ['2027-01-02']);
+  });
+});
+
+describe('full weeks in a row', () => {
+  const liftDays = (ws) => [1, 2, 3, 5].map((n) => D.addDays(ws, n));
+  const week = (ws, skip = []) => liftDays(ws).filter((d) => !skip.includes(d)).map((d) => session(d, 'tue-flat-pushup', 20, [10, 10, 10, 10]));
+  test('counts finished weeks with every planned session done', () => {
+    const sessions = [session('2027-01-02', 'tue-flat-pushup', 20, [10]), ...week('2027-01-04'), ...week('2027-01-11', ['2027-01-14']), ...week('2027-01-18'), ...week('2027-01-25')];
+    assert.deepEqual(L.fullWeekRun(sessions, plan(), '2027-01-31'), { current: 2, best: 2, full: 4 });
+  });
+  test('the running week does not add to the run and breaks it only after a miss', () => {
+    const sessions = [...week('2027-01-04'), ...week('2027-01-11'), session('2027-01-19', 'tue-flat-pushup', 20, [10])];
+    assert.equal(L.fullWeekRun(sessions, plan(), '2027-01-20').current, 2);
+    assert.equal(L.fullWeekRun(sessions, plan(), '2027-01-21').current, 0);
+    assert.equal(L.fullWeekRun(sessions, plan(), '2027-01-21').best, 2);
+  });
+  test('an empty log has no run', () => {
+    assert.deepEqual(L.fullWeekRun([], plan(), '2026-12-30'), { current: 0, best: 0, full: 0 });
+  });
+});
+
+describe('dashboard numbers', () => {
+  test('totals count attended sessions, done sets and tennis minutes', () => {
+    const sessions = [session('2027-01-05', 'tue-flat-pushup', 20, [10, 10, 10]), session('2027-01-06', 'tue-nordic', 0, [5, 5])];
+    sessions[1].exercises[0].sets[1].done = false;
+    const checkins = days('2027-01-04', '2027-01-08', (d) => ({ tennisDone: d === '2027-01-04' || d === '2027-01-08', tennisMin: d === '2027-01-08' ? 90 : 60 }));
+    assert.deepEqual(L.trainingTotals(sessions, checkins, '2027-01-07'), { sessions: 2, sets: 4, tennis: 1, tennisMinutes: 60 });
+  });
+  test('recent averages use only the days that have a value', () => {
+    const checkins = days('2027-01-04', '2027-01-10', (d) => ({ sleep: d <= '2027-01-06' ? 8 : null, kcal: 3400, protein: 180, creatine: d !== '2027-01-10' }));
+    const r = L.recentAverages(checkins, '2027-01-10');
+    assert.equal(r.sleep.avg, 8);
+    assert.equal(r.sleep.n, 3);
+    assert.equal(r.kcal.avg, 3400);
+    assert.equal(r.creatineDays, 6);
+    assert.equal(r.painMax, 0);
+  });
+});

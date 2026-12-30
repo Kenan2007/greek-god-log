@@ -1,8 +1,8 @@
 // Service worker: the whole app is cached on first visit, so it opens and logs with no connection.
-// Files are served from the cache straight away and refreshed in the background, so a new version
-// shows up the second time the app is opened after a deploy.
+// Files are served from the cache straight away and refreshed in the background. When a new version
+// has been fetched it takes over, and the app reloads itself if it was only just opened.
 
-const CACHE = 'greek-god-log-v1';
+const CACHE = 'greek-god-log-v2';
 const ASSETS = [
   './',
   'index.html',
@@ -21,7 +21,7 @@ const ASSETS = [
   'js/ui.js',
   'js/views/body.js',
   'js/views/checkin.js',
-  'js/views/progress.js',
+  'js/views/dashboard.js',
   'js/views/report.js',
   'js/views/settings.js',
   'js/views/today.js',

@@ -35,7 +35,7 @@ Add `?nosw` to the address (`http://localhost:4173/?nosw`) to switch the service
 
 All paths in the app are relative, so it works under that sub-folder without changes. The empty `.nojekyll` file tells Pages to serve the files as they are.
 
-To publish a change: commit and push. The phone serves the cached copy first and fetches the new one in the background, so the update shows the second time you open the app.
+To publish a change: commit and push. The phone serves the cached copy first and fetches the new one in the background. If the app was only just opened it reloads itself with the new version; otherwise the update shows the next time you open it.
 
 ## Add it to the iPhone home screen
 
@@ -50,12 +50,24 @@ The home-screen app and Safari keep separate storage on iOS. Log in the home-scr
 
 | Screen | What it does |
 |---|---|
-| Today | The day's session, pre-filled from last time, a hint per exercise, a tick per set, a rest timer that starts on its own, a note per exercise. The arrows and the week strip open other days; "Do a different session" moves a session to another day. |
+| Today | The day's session as a short list. Only the exercise you are on is open: pre-filled from last time, a hint, a tick per set, a rest timer that starts on its own, a note. When every set is ticked and the last set is rated it closes and the next one opens; tap any row to open it yourself. The arrows and the week strip open other days; "Do a different session" moves a session to another day. |
 | Check-in | Morning weight, sleep, calories and macros, creatine, tennis (minutes and feel), pain 0–3 for elbow, shoulder, knee, hamstring. Saves as you type. |
 | Body | Weekly waist (three readings, the average is stored) and monthly measurements, each value against the 30 December baseline and the good / target / exceptional goals. |
-| Progress | Active flags, 7-day average weight, waist against the 85 and 85.5 cm lines, attendance against 85% and 90%, weekly sets per muscle, history per exercise. |
+| Dashboard | Every number in one place: eight key figures, the training calendar for the year, active flags, attendance, weight and waist charts, the goals for 31 December 2027, weekly sets per muscle, food, sleep and pain, and the status and history of each exercise. On a computer it spreads over two columns. |
 | Report | This week, last week, this month, last month or a custom range, with a **Copy report** button. |
-| Settings (gear icon) | Edit the plan and the nutrition targets, mark a deload week, export and import a backup, export all sets as CSV, load sample data. |
+| Settings (gear icon) | Edit the plan and the nutrition targets, mark a deload week, export and import a backup, export all sets as CSV, load sample data, erase everything. |
+
+## The training calendar
+
+One column per week, Monday at the top. A square is a lifting day: the brighter the green, the more of the session's sets were done (under half, half or more, every set). A green dot is tennis logged in the check-in. A red outline is a planned lifting day that passed without a session; a session moved to another day of the same week does not count as missed. Tap a day to see what was done and to open it.
+
+"Full weeks in a row" counts finished weeks in which every planned lifting session was done. The running week never adds to the run, and breaks it only once a session in it has been missed.
+
+## Starting fresh
+
+Settings → Start fresh → **Erase everything** empties the log on that device and puts the built-in plan and targets back. Export a backup first if you might want the data again.
+
+Version 1.1 (30 December 2026) also started every device with an empty log once, to clear what was entered while trying the app out. It does this by moving to a new database; it never happens again.
 
 ## The rules, as built
 
@@ -122,7 +134,7 @@ js/seed.js              baseline, goals, targets, key dates, the plan
 js/sample.js            fake data and scenarios
 js/dates.js             week and date helpers
 js/db.js, js/state.js   IndexedDB and in-memory state, backup
-js/views/*.js           the six screens
+js/views/*.js           the six screens (dashboard.js is the Dashboard tab)
 sw.js                   offline cache
 manifest.webmanifest    install metadata
 tests/                  unit tests (node --test)

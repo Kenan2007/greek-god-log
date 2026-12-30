@@ -1,6 +1,6 @@
-// Settings: plan editor, nutrition targets, deload week, backup, CSV export and the sample-data switch.
+// Settings: plan editor, nutrition targets, deload week, backup, CSV export, the sample-data switch and a clean start.
 
-import { S, today, savePlan, saveTargets, saveSettings, exportBackup, importBackup, readBackup, lastBackup, setSample, setSimDate } from '../state.js';
+import { S, today, savePlan, saveTargets, saveSettings, exportBackup, importBackup, readBackup, lastBackup, setSample, setSimDate, eraseAll } from '../state.js';
 import * as L from '../logic.js';
 import * as D from '../dates.js';
 import { $, esc, num, toast, confirmDialog, saveFile } from '../ui.js';
@@ -13,6 +13,9 @@ let rootEl = null;
 const frozen = () => today() < DATES.review;
 const resetAll = () => document.dispatchEvent(new Event('ggl:reset'));
 const int = (x) => Number(x).toLocaleString('en-US');
+
+const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+const counts = () => `${n(S.sessions.length, 'session', 'sessions')}, ${n(S.checkins.length, 'check-in', 'check-ins')}, ${n(S.waist.length, 'waist reading', 'waist readings')} and ${n(S.measurements.length, 'monthly measurement', 'monthly measurements')}`;
 
 // ---------------------------------------------------------------- main screen
 
@@ -29,8 +32,7 @@ function mainHTML() {
   const ws = D.weekStart(now);
   const deload = (S.settings.deloadWeeks || []).includes(ws);
   const backup = lastBackup();
-  const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-  const counts = `${n(S.sessions.length, 'session', 'sessions')}, ${n(S.checkins.length, 'check-in', 'check-ins')}, ${n(S.waist.length, 'waist reading', 'waist readings')}, ${n(S.measurements.length, 'monthly measurement', 'monthly measurements')}`;
+
   return `
     <header class="screen-head"><h1>Settings</h1></header>
 
@@ -48,25 +50,25 @@ function mainHTML() {
           <label class="field"><span class="field-label">${label}</span><span class="field-input"><input data-target="${k}" inputmode="decimal" value="${t[k]}" autocomplete="off"><span class="unit">${unit}</span></span></label>`).join('')}
         <label class="field"><span class="field-label">Applies from</span><span class="field-input"><input type="date" id="target-from" value="${now}"></span></label>
       </div>
+      <p class="fine">Earlier days keep the target they had.</p>
       <button type="button" class="btn" data-act="save-targets">Save targets</button>
-      <ul class="history is-plain">
+      ${S.targets.length > 1 ? `<ul class="history is-plain">
         ${[...S.targets].sort((a, b) => (a.from < b.from ? 1 : -1)).map((x) => `<li><div><strong>From ${D.fmt(x.from, { dow: false, year: true })}</strong>
           <p class="fine">${int(x.kcal)} kcal, protein ${x.protein} g, carbohydrate ${x.carbs} g, fat ${x.fat} g, creatine ${x.creatine} g</p></div>
-          ${S.targets.length > 1 ? `<button type="button" class="link is-danger" data-act="del-target" data-from="${x.from}">Delete</button>` : ''}</li>`).join('')}
-      </ul>
-      <p class="fine">Days before a change keep the target they had, so adherence stays honest.</p>
+          <button type="button" class="link is-danger" data-act="del-target" data-from="${x.from}">Delete</button></li>`).join('')}
+      </ul>` : ''}
     </section>
 
     <section class="card">
       <h2>Deload week</h2>
       <label class="check"><input type="checkbox" id="deload"${deload ? ' checked' : ''}><span>Deload this week (${D.weekLabel(ws).toLowerCase()}, ${D.fmtRange(ws, D.addDays(ws, 6))})</span></label>
-      <p class="fine">Sessions started this week get half the sets at RIR 3–4. Deload sessions are left out of hints, stalls and flags.</p>
+      <p class="fine">Sessions started this week get half the sets at RIR 3–4.</p>
     </section>
 
     <section class="card">
       <h2>Backup</h2>
-      <p class="fine">Phone browsers can clear stored data. Export a backup now and then and keep the file in Files or iCloud. ${backup ? `Last export ${D.fmt(backup.slice(0, 10), { year: true })}.` : 'No backup exported yet.'}</p>
-      <p class="fine">In the log now: ${counts}.</p>
+      <p class="fine">Phone browsers can clear stored data, so export a backup every week or two. ${backup ? `Last export ${D.fmt(backup.slice(0, 10), { year: true })}.` : 'No backup exported yet.'}</p>
+      <p class="fine">In the log now: ${counts()}.</p>
       <button type="button" class="btn primary" data-act="export">Export backup</button>
       <button type="button" class="btn" data-act="import">Import backup</button>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
@@ -76,7 +78,7 @@ function mainHTML() {
     <section class="card">
       <h2>Sample data</h2>
       <label class="check"><input type="checkbox" id="sample"${S.sample ? ' checked' : ''}><span>Load 6 weeks of fake data</span></label>
-      <p class="fine">For testing. The fake data lives in its own storage; your real log is not touched and comes back when you switch this off.</p>
+      <p class="fine">For trying things out. Your own log is not touched and comes back when you switch this off.</p>
       ${S.sample ? `
         <label class="field"><span class="field-label">Scenario</span><span class="field-input"><select id="scenario">
           ${Object.entries(SCENARIOS).map(([k, sc]) => `<option value="${k}"${k === S.scenario ? ' selected' : ''}>${esc(sc.label)}</option>`).join('')}
@@ -86,7 +88,13 @@ function mainHTML() {
         <button type="button" class="btn" data-act="regen">Reset the sample data</button>` : ''}
     </section>
 
-    <p class="fine about">Greek God Log 1.0. Data stays on this device. Weeks run Monday to Sunday; week 1 is 4–10 January 2027.</p>`;
+    ${S.sample ? '' : `<section class="card">
+      <h2>Start fresh</h2>
+      <p class="fine">Removes every session, check-in, waist reading and measurement from this device and puts the built-in plan and targets back.</p>
+      <button type="button" class="btn quiet-danger" data-act="erase">Erase everything</button>
+    </section>`}
+
+    <p class="fine about">Greek God Log 1.1. Data stays on this device. Weeks run Monday to Sunday; week 1 is 4–10 January 2027.</p>`;
 }
 
 // ---------------------------------------------------------------- plan editor
@@ -260,6 +268,25 @@ async function onClick(ev) {
     return;
   }
   if (a === 'import') return $('#import-file', rootEl).click();
+  if (a === 'erase') {
+    const n = S.sessions.length + S.checkins.length + S.waist.length + S.measurements.length;
+    const ok = await confirmDialog({
+      title: 'Erase everything?',
+      body: n ? `${counts()} are deleted from this device, and the plan and targets go back to the built-in ones. This cannot be undone. Export a backup first if you might want them back.` : 'The log is already empty. The plan and targets go back to the built-in ones.',
+      ok: 'Erase everything',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await eraseAll();
+    } catch {
+      return toast('Could not erase. Nothing was changed.');
+    }
+    resetAll();
+    toast('Everything erased. The log is empty.');
+    render(rootEl);
+    return window.scrollTo({ top: 0 });
+  }
   if (a === 'csv') {
     const ok = await saveFile(`greek-god-log-sets-${D.todayISO()}.csv`, csvText(), 'text/csv');
     if (ok) toast('CSV exported.');

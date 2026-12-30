@@ -20,10 +20,9 @@ function waistHTML() {
   const rows = [...S.waist].reverse().map((w) => {
     const [word, cls] = waistWord(w.avg);
     return `<li>
-      <div><strong>${Number(w.avg).toFixed(1)} cm</strong> <span class="tag ${cls}">${word}</span>
-        <p class="fine">${D.weekLabel(w.date)}, ${D.fmt(w.date)}. Readings ${w.readings.map((x) => Number(x).toFixed(1)).join(', ')}</p></div>
+      <div><strong>${Number(w.avg).toFixed(1)} cm</strong>${cls === 'is-good' ? '' : ` <span class="tag ${cls}">${word}</span>`}
+        <p class="fine">${D.weekLabel(w.date)}, ${D.fmt(w.date)}</p></div>
       <button type="button" class="link" data-act="edit-waist" data-date="${w.date}">Edit</button>
-      <button type="button" class="link is-danger" data-act="del-waist" data-date="${w.date}">Delete</button>
     </li>`;
   }).join('');
   return `
@@ -36,15 +35,16 @@ function waistHTML() {
       </div>
       <p class="big-number" id="waist-avg" aria-live="polite"></p>
       <button type="button" class="btn primary" data-act="save-waist">Save waist</button>
+      ${entry ? `<button type="button" class="link is-danger" data-act="del-waist" data-date="${date}">Delete this reading</button>` : ''}
     </section>
     <section class="card">
       <h2>Weekly averages</h2>
-      <p class="fine">Baseline ${BASELINE.waist.toFixed(1)} cm. Calories hold at 85 cm and come down at 85.5 cm two weeks running.</p>
+      <p class="fine">Baseline ${BASELINE.waist.toFixed(1)} cm. Calories hold at 85 cm and come down at 85.5 cm two weeks running. Edit opens a week above.</p>
       ${rows ? `<ul class="history">${rows}</ul>` : '<p class="empty">No waist readings yet. The first one is due in week 1.</p>'}
     </section>`;
 }
 
-function ladder(row) {
+export function ladder(row) {
   const g = GOALS[row.key];
   if (!g || row.value == null) return '';
   const marks = [g.good, g.target, g.exceptional];
@@ -91,7 +91,6 @@ function measureHTML() {
       <div><strong>${D.fmt(m.date, { year: true })}</strong>
         <p class="fine">${MEASURE_FIELDS.filter((f) => m[f.key] != null).map((f) => `${f.label.toLowerCase()} ${Number(m[f.key]).toFixed(1)}`).join(', ') || 'no values'}${m.photo ? ', photos taken' : ''}</p></div>
       <button type="button" class="link" data-act="edit-measure" data-date="${m.date}">Edit</button>
-      <button type="button" class="link is-danger" data-act="del-measure" data-date="${m.date}">Delete</button>
     </li>`).join('');
   return `
     ${standingHTML()}
@@ -104,6 +103,7 @@ function measureHTML() {
       </div>
       <label class="check"><input type="checkbox" id="measure-photo"${entry.photo ? ' checked' : ''}><span>Photos taken (same light, distance and poses)</span></label>
       <button type="button" class="btn primary" data-act="save-measure">Save measurements</button>
+      ${entry.date ? `<button type="button" class="link is-danger" data-act="del-measure" data-date="${date}">Delete these measurements</button>` : ''}
     </section>
     <section class="card">
       <h2>Logged measurements</h2>
