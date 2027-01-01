@@ -445,7 +445,7 @@ function historyHTML(now) {
   if (!c) return '<section class="card" id="ex-card"><h2>Exercise history</h2><p class="empty">No exercises in the plan.</p></section>';
   const all = L.exerciseHistory(S.sessions, c.id, { upTo: now, includeDeload: true });
   const isDeload = (h) => !!S.sessions.find((s) => s.id === h.sessionId)?.deload;
-  const h = L.hint(c.def, c.hist, { weight: L.currentWeight(S.checkins, now).avg });
+  const h = L.hint(c.def, c.hist, { weight: L.currentWeight(S.checkins, now).avg, date: now });
   return `<section class="card" id="ex-card">
     <h2>Exercise history</h2>
     <label class="field"><span class="field-label">Exercise</span>

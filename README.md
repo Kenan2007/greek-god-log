@@ -69,22 +69,30 @@ Settings → Start fresh → **Erase everything** empties the log on that device
 
 Version 1.1 (30 December 2026) also started every device with an empty log once, to clear what was entered while trying the app out. It does this by moving to a new database; it never happens again.
 
+## Updates and stored data
+
+The plan is stored on the device, so a rule change that touches the plan comes with a one-time upgrade. The stored data carries a version number (in the settings, so it travels with a backup). Version 1.5 (1 January 2027) raised it to 2: starting loads of 10 kg for the dumbbell exercises and for four vest exercises. A starting load is only changed where it is missing or still has the old built-in value; anything edited is kept. Sessions, check-ins, waist readings and measurements are never touched by an upgrade. An older backup is upgraded the same way when it is imported.
+
 ## The rules, as built
 
 All of this lives in `js/logic.js` and is covered by `tests/`.
 
 **Hints**
-- Vest exercises: when every set last time reached the top of the rep range at or under the target RIR, the hint is +2.5 kg and the bottom of the range. Otherwise "same load, beat last reps". On per-side sets the weaker side decides. A missing RIR entry does not block the increase.
-- Dumbbell exercises: add reps first. When every set reaches the top with 5 kg, try 10 kg. If 10 kg falls below the range, keep 5 kg; the app does not send you straight back to 10 kg for the next few sessions.
+- Vest exercises: the vest loads in 1 kg steps. When every set last time reached the top of the rep range at or under the target RIR, the hint adds 2 kg (1 kg on the weighted pull-up) and starts at the bottom of the range. It never goes past 30 kg on the vest or past the bar limit. Otherwise "same load, beat last reps". On per-side sets the weaker side decides. A missing RIR entry does not block the increase.
+- Baseline weeks, up to and including 17 January 2027: vest exercises other than the pull-up show the load-finding rule instead: "Top of the range with 4 or more reps left: add 5 kg for the next set. With 3 left: add 2 kg. Inside the range at the stated RIR: keep the weight. Under the range or form breaking down: reduce."
+- Dumbbell exercises: only the 10 kg dumbbells are used. Under the top of the range the hint is "10 kg: add clean reps, beat last time." With every set at the top it is the capped hint: add reps past the range or slow the lowering. The load field stays editable.
+- Only clean reps count. A set ends at the last clean rep; the session screen says so.
+- RIR (reps left in reserve) can be entered after every set, not only the last one. The hints use the last RIR entered.
 - "Fill in" on a hint writes the suggested load and reps into the open sets.
 
-**Pull-up bar limit**: 7-day average morning weight + 1 kg clothes + vest load ≤ 90 kg. The maximum vest load is shown next to the weighted pull-up, rounded down to 2.5 kg. When the limit blocks an increase the hint becomes: reps up to 12–15, then 3-second lowering, then 2-second pause at the top. With no weigh-in in the last 7 days it uses the last weigh-in, then the baseline.
+**Pull-up bar limit**: 7-day average morning weight + 1 kg clothes + vest load ≤ 90 kg. The maximum vest load is shown next to the weighted pull-up, rounded down to a whole kg (76.2 kg body weight gives 12 kg). When the limit blocks an increase the hint becomes: reps up to 12–15, then 3-second lowering, then 2-second pause at the top. With no weigh-in in the last 7 days it uses the last weigh-in, then the baseline.
 
 **Stall**: no increase in load and no increase in total reps across 3 consecutive sessions of an exercise.
 
 **Equipment flags**
 - Capped: a dumbbell exercise at 10 kg at the top of its range on all sets for 2 sessions.
-- "Consider adjustable dumbbells": 2 or more capped exercises, or a lateral raise that reached the top with 5 kg for 2 sessions while 10 kg stays below the range.
+- Under-range: a dumbbell exercise with at least one set below the bottom of its rep range in each of its last 2 sessions. The flag reads "Below the rep range with 10 kg for 2 sessions: … Review after the baseline weeks."
+- "Consider adjustable dumbbells": 2 or more capped exercises, or any exercise with the under-range flag.
 - "Vest maxed": a vest exercise at 30 kg at the top of its range for 2 sessions.
 
 **Deload**: suggested when 3 or more exercises dropped in each of their last two sessions, one week apart (the plan's "several lifts have dropped for two sessions running"). Marking a deload week in Settings halves the sets of sessions started that week, and keeps those sessions out of hints, stalls and flags.
@@ -103,6 +111,8 @@ Changing the nutrition targets in Settings takes effect from the date you pick; 
 **Pain**: any score of 2 or more is flagged with "cut back the movements that cause it".
 
 **Attendance**: lifting sessions with at least one completed set against the planned lifting days since 2 January 2027. Today counts as planned only once it has been trained. Tennis is reported separately.
+
+**Report line per exercise**: load, then each set as reps @ RIR, for example "+10 kg × 15 @4, 12 @2, 11 @2", and for per-side sets "20 kg × 10/10 @2, 9/9 @1". @4 means 4 or more. A set with no RIR logged prints without "@".
 
 **Report status per exercise**: progressed / held / regressed against the first session in the period, or against the session before the period when the period holds only one (the normal case for a weekly report). "Stalled" and "capped" override. "Regressed" and "lighter load, more reps" were added so a drop is not reported as held.
 

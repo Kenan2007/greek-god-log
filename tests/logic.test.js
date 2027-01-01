@@ -146,12 +146,13 @@ describe('calorie rule', () => {
 });
 
 describe('pull-up bar limit', () => {
-  test('7-day average + 1 kg clothes + vest <= 90 kg (table from the plan)', () => {
-    // clothed weight -> maximum vest load
-    for (const [clothed, max] of [[77, 12.5], [78, 10], [80, 10], [81, 7.5], [82.5, 7.5], [83, 5], [85, 5]]) {
-      assert.equal(L.pullupMax(clothed - 1).usable, max, `clothed ${clothed} kg`);
+  test('7-day average + 1 kg clothes + vest <= 90 kg, rounded down to a whole kg', () => {
+    // morning weight -> maximum vest load
+    for (const [weight, max] of [[76.2, 12], [77.0, 12], [79.4, 9], [78, 11], [79, 10], [84.1, 4], [88.9, 0]]) {
+      assert.equal(L.pullupMax(weight).usable, max, `${weight} kg`);
     }
     assert.equal(L.pullupMax(77.7).raw, 11.3);
+    assert.equal(L.pullupMax(77.7).usable, 11);
     assert.equal(L.pullupMax(95).usable, 0);
   });
   test('allowed loads', () => {
@@ -163,24 +164,39 @@ describe('pull-up bar limit', () => {
     assert.equal(L.currentWeight([{ date: '2027-01-01', weight: 77 }], '2027-01-20').avg, 77);
     assert.equal(L.currentWeight([{ date: '2027-01-18', weight: 77 }, { date: '2027-01-20', weight: 78 }], '2027-01-20').avg, 77.5);
   });
-  test('the hint adds 2.5 kg while the bar allows it', () => {
+  test('the weighted pull-up adds 1 kg while the bar allows it', () => {
     const ex = findEx('wed-pullup');
-    const h = L.hint(ex, hist([session('2027-01-06', 'wed-pullup', 5, [10, 10, 10, 10], 1)], 'wed-pullup'), { weight: 77 });
+    const h = L.hint(ex, hist([session('2027-01-06', 'wed-pullup', 5, [10, 10, 10, 10], 1)], 'wed-pullup'), { weight: 77, date: '2027-01-13' });
     assert.equal(h.kind, 'add-load');
-    assert.deepEqual(h.suggest, { load: 7.5, reps: 5 });
+    assert.deepEqual(h.suggest, { load: 6, reps: 5 });
+    assert.match(h.text, /^Add 1 kg: 6 kg, start at 5 reps\.$/);
+    // 11 kg at 76.2 kg body weight: 12 kg still fits under the 12.8 kg the bar leaves
+    const last = L.hint(ex, hist([session('2027-01-06', 'wed-pullup', 11, [10, 10, 10, 10], 1)], 'wed-pullup'), { weight: 76.2 });
+    assert.deepEqual(last.suggest, { load: 12, reps: 5 });
   });
   test('when the limit blocks the increase the hint switches to reps, tempo, pause', () => {
     const ex = findEx('wed-pullup');
-    const h = L.hint(ex, hist([session('2027-01-06', 'wed-pullup', 10, [10, 10, 10, 10], 1)], 'wed-pullup'), { weight: 77.7 });
+    const h = L.hint(ex, hist([session('2027-01-06', 'wed-pullup', 11, [10, 10, 10, 10], 1)], 'wed-pullup'), { weight: 77.7 });
     assert.equal(h.kind, 'bar-limit');
+    assert.match(h.text, /^Bar limit: stay at 11 kg\./);
     assert.match(h.text, /reps up to 12–15, then 3-second lowering, then 2-second pause at the top/);
     assert.equal(h.suggest, undefined);
+    // 12 kg is the most the bar allows at 76.2 kg
+    assert.equal(L.hint(ex, hist([session('2027-01-06', 'wed-pullup', 12, [10, 10, 10, 10], 1)], 'wed-pullup'), { weight: 76.2 }).kind, 'bar-limit');
+  });
+  test('the pull-up never goes past 30 kg on the vest either', () => {
+    const ex = findEx('wed-pullup');
+    const full = L.hint(ex, hist([session('2027-01-06', 'wed-pullup', 30, [10, 10, 10, 10], 1)], 'wed-pullup'), { weight: 55 });
+    assert.equal(full.kind, 'vest-max');
+    const almost = L.hint(ex, hist([session('2027-01-06', 'wed-pullup', 29, [10, 10, 10, 10], 1)], 'wed-pullup'), { weight: 55 });
+    assert.deepEqual(almost.suggest, { load: 30, reps: 5 });
   });
   test('a load already over the limit asks to drop the vest', () => {
     const ex = findEx('wed-pullup');
     const h = L.hint(ex, hist([session('2027-01-06', 'wed-pullup', 10, [8, 7, 7, 6], 1)], 'wed-pullup'), { weight: 80 });
     assert.equal(h.kind, 'over-limit');
-    assert.equal(h.suggest.load, 7.5);
+    assert.equal(h.suggest.load, 9);
+    assert.match(h.text, /Drop the vest to 9 kg/);
   });
 });
 
@@ -188,10 +204,11 @@ describe('hints', () => {
   test('first time', () => {
     assert.equal(L.hint(findEx('tue-fed-pushup'), []).kind, 'first');
   });
-  test('vest: every set at the top at or under target RIR -> +2.5 kg and the bottom of the range', () => {
+  test('vest: every set at the top at or under target RIR -> +2 kg and the bottom of the range', () => {
     const h = L.hint(findEx('tue-fed-pushup'), hist([session('2027-01-05', 'tue-fed-pushup', 10, [10, 10, 10, 10], 2)], 'tue-fed-pushup'));
     assert.equal(h.kind, 'add-load');
-    assert.deepEqual(h.suggest, { load: 12.5, reps: 6 });
+    assert.deepEqual(h.suggest, { load: 12, reps: 6 });
+    assert.match(h.text, /^Add 2 kg: 12 kg, start at 6 reps\.$/);
   });
   test('vest: one set short -> same load, beat last reps', () => {
     const h = L.hint(findEx('tue-fed-pushup'), hist([session('2027-01-05', 'tue-fed-pushup', 10, [10, 10, 10, 9], 1)], 'tue-fed-pushup'));
@@ -210,32 +227,68 @@ describe('hints', () => {
   });
   test('vest, per side: the weaker side decides', () => {
     const top = L.hint(findEx('wed-row'), hist([session('2027-01-06', 'wed-row', 20, [15, 15, 15], 2)], 'wed-row'));
-    assert.deepEqual(top.suggest, { load: 22.5, reps: 8 });
+    assert.deepEqual(top.suggest, { load: 22, reps: 8 });
     const lagging = L.hint(findEx('wed-row'), hist([session('2027-01-06', 'wed-row', 20, [15, 15, [15, 14]], 2)], 'wed-row'));
     assert.equal(lagging.kind, 'same');
   });
   test('vest: full at 30 kg', () => {
     const h = L.hint(findEx('tue-flat-pushup'), hist([session('2027-01-05', 'tue-flat-pushup', 30, [15, 15], 1)], 'tue-flat-pushup'));
     assert.equal(h.kind, 'vest-max');
+    assert.match(h.text, /The vest is full at 30 kg/);
   });
-  test('dumbbell: add reps first', () => {
-    const h = L.hint(findEx('wed-curl'), hist([session('2027-01-06', 'wed-curl', 5, [20, 18, 16])], 'wed-curl'));
+  test('vest: the last step stops at 30 kg', () => {
+    const at29 = L.hint(findEx('tue-flat-pushup'), hist([session('2027-01-05', 'tue-flat-pushup', 29, [15, 15], 1)], 'tue-flat-pushup'));
+    assert.deepEqual(at29.suggest, { load: 30, reps: 8 });
+    assert.match(at29.text, /^Add 1 kg: 30 kg/);
+    const at28 = L.hint(findEx('tue-flat-pushup'), hist([session('2027-01-05', 'tue-flat-pushup', 28, [15, 15], 1)], 'tue-flat-pushup'));
+    assert.deepEqual(at28.suggest, { load: 30, reps: 8 });
+  });
+  test('baseline weeks: vest exercises show the load-finding rule up to and including 17 January 2027', () => {
+    const ex = findEx('tue-fed-pushup');
+    const top = hist([session('2027-01-05', 'tue-fed-pushup', 10, [10, 10, 10, 10], 2)], 'tue-fed-pushup');
+    const rule = 'Top of the range with 4 or more reps left: add 5 kg for the next set. With 3 left: add 2 kg. Inside the range at the stated RIR: keep the weight. Under the range or form breaking down: reduce.';
+    for (const date of ['2027-01-02', '2027-01-12', '2027-01-17']) {
+      const h = L.hint(ex, top, { date });
+      assert.equal(h.kind, 'baseline', date);
+      assert.equal(h.text, rule);
+      assert.equal(h.suggest, undefined);
+    }
+    assert.equal(L.hint(ex, [], { date: '2027-01-05' }).text, rule); // also the first time
+    // from 18 January the fixed +2 kg is back
+    const after = L.hint(ex, top, { date: '2027-01-18' });
+    assert.equal(after.kind, 'add-load');
+    assert.deepEqual(after.suggest, { load: 12, reps: 6 });
+    assert.equal(L.hint(ex, [], { date: '2027-01-18' }).kind, 'first');
+  });
+  test('baseline weeks: the pull-up and the dumbbells keep their own hints', () => {
+    const pull = L.hint(findEx('wed-pullup'), hist([session('2027-01-06', 'wed-pullup', 5, [10, 10, 10, 10], 1)], 'wed-pullup'), { weight: 76.2, date: '2027-01-13' });
+    assert.equal(pull.kind, 'add-load');
+    assert.deepEqual(pull.suggest, { load: 6, reps: 5 });
+    const curl = L.hint(findEx('wed-curl'), hist([session('2027-01-06', 'wed-curl', 10, [20, 18, 16])], 'wed-curl'), { date: '2027-01-13' });
+    assert.equal(curl.kind, 'same');
+  });
+  test('dumbbell: the first time there is no load to find', () => {
+    const h = L.hint(findEx('tue-lateral'), []);
+    assert.equal(h.kind, 'first');
+    assert.equal(h.text, 'First time: 10 kg, count your clean reps. The range is 12–30 at RIR 1–2.');
+  });
+  test('dumbbell: under the top of the range -> add clean reps', () => {
+    const h = L.hint(findEx('wed-curl'), hist([session('2027-01-06', 'wed-curl', 10, [20, 18, 16])], 'wed-curl'));
     assert.equal(h.kind, 'same');
-    assert.match(h.text, /add reps first/);
+    assert.equal(h.text, '10 kg: add clean reps, beat last time.');
+    assert.equal(h.suggest, undefined);
   });
-  test('dumbbell: every set at the top with 5 kg -> try 10 kg', () => {
-    const h = L.hint(findEx('wed-curl'), hist([session('2027-01-06', 'wed-curl', 5, [25, 25, 25])], 'wed-curl'));
-    assert.equal(h.kind, 'try-heavy');
-    assert.equal(h.suggest.load, 10);
+  test('dumbbell: every set at the top of the range -> capped', () => {
+    const h = L.hint(findEx('wed-curl'), hist([session('2027-01-06', 'wed-curl', 10, [25, 25, 25])], 'wed-curl'));
+    assert.equal(h.kind, 'capped');
+    assert.equal(h.text, 'Top of the range with 10 kg, the heaviest dumbbell. Add reps past 25 or slow the lowering.');
+    assert.equal(h.suggest, undefined);
   });
-  test('dumbbell: 10 kg below the range -> keep 5 kg', () => {
-    const s = weekly('2027-01-06', 'wed-curl', [[5, [25, 25, 25]], [10, [9, 8, 7]]]);
-    const h = L.hint(findEx('wed-curl'), hist(s, 'wed-curl'));
-    assert.equal(h.kind, 'back-to-light');
-    assert.equal(h.suggest.load, 5);
-    // back at 5 kg and at the top again: do not bounce straight back to 10 kg
-    const next = [...s, session('2027-01-20', 'wed-curl', 5, [25, 25, 25])];
-    assert.equal(L.hint(findEx('wed-curl'), hist(next, 'wed-curl')).kind, 'keep-light');
+  test('dumbbell: below the range stays at 10 kg, no lighter dumbbell is offered', () => {
+    const h = L.hint(findEx('wed-curl'), hist([session('2027-01-06', 'wed-curl', 10, [9, 8, 7])], 'wed-curl'));
+    assert.equal(h.kind, 'same');
+    assert.equal(h.text, '10 kg: add clean reps, beat last time.');
+    assert.equal(h.suggest, undefined);
   });
   test('dumbbell: 10 kg inside the range -> stay and add reps', () => {
     const h = L.hint(findEx('wed-curl'), hist([session('2027-01-06', 'wed-curl', 10, [12, 11, 10])], 'wed-curl'));
@@ -260,7 +313,7 @@ describe('stall', () => {
     assert.equal(stalled([[0, [4, 3]], [0, [5, 3]], [0, [4, 3]]]), false);
   });
   test('more load is not a stall even with fewer reps', () => {
-    const s = weekly('2027-01-06', 'wed-row', [[20, [12, 12, 12]], [20, [12, 12, 12]], [22.5, [8, 8, 8]]]);
+    const s = weekly('2027-01-06', 'wed-row', [[20, [12, 12, 12]], [20, [12, 12, 12]], [22, [8, 8, 8]]]);
     assert.equal(L.isStalled(hist(s, 'wed-row')), false);
   });
   test('needs 3 sessions and only looks at the last 3', () => {
@@ -277,7 +330,7 @@ describe('caps and equipment flags', () => {
     assert.equal(L.isCapped(ex, hist(weekly('2027-01-07', 'thu-crunch', capRows), 'thu-crunch')), true);
     assert.equal(L.isCapped(ex, hist(weekly('2027-01-07', 'thu-crunch', capRows.slice(0, 2)), 'thu-crunch')), false); // one session only
     assert.equal(L.isCapped(ex, hist(weekly('2027-01-07', 'thu-crunch', [[10, [20, 20, 20]], [10, [20, 20, 19]]]), 'thu-crunch')), false);
-    assert.equal(L.isCapped(ex, hist(weekly('2027-01-07', 'thu-crunch', [[5, [20, 20, 20]], [5, [20, 20, 20]]]), 'thu-crunch')), false); // 5 kg is not capped
+    assert.equal(L.isCapped(ex, hist(weekly('2027-01-07', 'thu-crunch', [[5, [20, 20, 20]], [5, [20, 20, 20]]]), 'thu-crunch')), false); // a lighter load entered by hand is not capped
   });
   test('"Consider adjustable dumbbells" needs 2 capped exercises', () => {
     const one = weekly('2027-01-07', 'thu-crunch', capRows);
@@ -290,25 +343,37 @@ describe('caps and equipment flags', () => {
     assert.equal(f2.capped.length, 2);
     assert.equal(f2.adjustable, true);
   });
-  test('lateral raise between dumbbells: top with 5 kg for 2 sessions, 10 kg below the range', () => {
-    const ex = findEx('tue-lateral');
-    const rows = [[5, [30, 30, 30]], [5, [30, 30, 30]], [10, [8, 7, 6]]];
-    const s = weekly('2027-01-05', 'tue-lateral', rows);
-    assert.equal(L.isLateralGap(ex, hist(s, 'tue-lateral')), true);
-    const flags = L.equipmentFlags(L.exerciseCatalog(plan(), s), s, '2027-01-20');
-    assert.equal(flags.adjustable, true);
-    // 10 kg inside the range: no gap
-    const ok = weekly('2027-01-05', 'tue-lateral', [[5, [30, 30, 30]], [5, [30, 30, 30]], [10, [14, 13, 12]]]);
-    assert.equal(L.isLateralGap(ex, hist(ok, 'tue-lateral')), false);
-    // 10 kg never tried: no gap
-    assert.equal(L.isLateralGap(ex, hist(weekly('2027-01-05', 'tue-lateral', rows.slice(0, 2)), 'tue-lateral')), false);
-    // only one top session with 5 kg
-    assert.equal(L.isLateralGap(ex, hist(weekly('2027-01-05', 'tue-lateral', [[5, [30, 29, 28]], [5, [30, 30, 30]], [10, [8, 7, 6]]]), 'tue-lateral')), false);
+  test('under-range: a dumbbell set below the rep range in each of the last 2 sessions', () => {
+    const ex = findEx('tue-lateral'); // 12–30 reps
+    const under = weekly('2027-01-05', 'tue-lateral', [[10, [14, 12, 11]], [10, [13, 12, 10]]]);
+    assert.equal(L.isUnderRange(ex, hist(under, 'tue-lateral')), true);
+    // one session is not enough
+    assert.equal(L.isUnderRange(ex, hist(under.slice(0, 1), 'tue-lateral')), false);
+    // the last session is inside the range on every set
+    assert.equal(L.isUnderRange(ex, hist(weekly('2027-01-05', 'tue-lateral', [[10, [11, 10, 9]], [10, [14, 13, 12]]]), 'tue-lateral')), false);
+    // only the last 2 sessions count
+    assert.equal(L.isUnderRange(ex, hist(weekly('2027-01-05', 'tue-lateral', [[10, [14, 13, 12]], [10, [12, 11, 10]], [10, [12, 11, 11]]]), 'tue-lateral')), true);
+    // not a dumbbell exercise
+    assert.equal(L.isUnderRange(findEx('tue-fed-pushup'), hist(weekly('2027-01-05', 'tue-fed-pushup', [[10, [5, 5, 5, 4]], [10, [5, 5, 4, 4]]]), 'tue-fed-pushup')), false);
+  });
+  test('the under-range flag is listed and also raises "Consider adjustable dumbbells"', () => {
+    const under = weekly('2027-01-05', 'tue-lateral', [[10, [14, 12, 11]], [10, [13, 12, 10]]]);
+    const eq = L.equipmentFlags(L.exerciseCatalog(plan(), under), under, '2027-01-20');
+    assert.deepEqual(eq.underRange, ['Standing lateral raise (Tue)']);
+    assert.deepEqual(eq.capped, []);
+    assert.equal(eq.adjustable, true);
+    const flags = L.activeFlags({ plan: plan(), targets: targets(), settings: {}, sessions: under, checkins: [], waist: [], measurements: [] }, '2027-01-20');
+    assert.equal(flags.find((f) => f.kind === 'under-range').text, 'Below the rep range with 10 kg for 2 sessions: Standing lateral raise (Tue). Review after the baseline weeks.');
+    assert.match(flags.find((f) => f.kind === 'adjustable').text, /^Consider adjustable dumbbells \(1 exercise stays below the rep range with 10 kg\)\.$/);
+    // nothing below the range: neither flag
+    const fine = weekly('2027-01-05', 'tue-lateral', [[10, [14, 13, 12]], [10, [15, 13, 12]]]);
+    const kinds = L.activeFlags({ plan: plan(), targets: targets(), settings: {}, sessions: fine, checkins: [], waist: [], measurements: [] }, '2027-01-20').map((f) => f.kind);
+    assert.ok(!kinds.includes('under-range') && !kinds.includes('adjustable'), String(kinds));
   });
   test('"Vest maxed": 30 kg at the top of the range for 2 sessions', () => {
     const ex = findEx('tue-flat-pushup');
     assert.equal(L.isVestMaxed(ex, hist(weekly('2027-01-05', 'tue-flat-pushup', [[30, [15, 15]], [30, [15, 15]]]), 'tue-flat-pushup')), true);
-    assert.equal(L.isVestMaxed(ex, hist(weekly('2027-01-05', 'tue-flat-pushup', [[27.5, [15, 15]], [30, [15, 15]]]), 'tue-flat-pushup')), false);
+    assert.equal(L.isVestMaxed(ex, hist(weekly('2027-01-05', 'tue-flat-pushup', [[27, [15, 15]], [30, [15, 15]]]), 'tue-flat-pushup')), false);
     assert.equal(L.isVestMaxed(ex, hist(weekly('2027-01-05', 'tue-flat-pushup', [[30, [15, 15]], [30, [15, 14]]]), 'tue-flat-pushup')), false);
   });
   test('flags list names them', () => {
@@ -464,5 +529,36 @@ describe('dashboard numbers', () => {
     assert.equal(r.kcal.avg, 3400);
     assert.equal(r.creatineDays, 6);
     assert.equal(r.painMax, 0);
+  });
+});
+
+describe('one line per exercise with the RIR of every set', () => {
+  const line = (s, id, opts) => L.entryText(hist([s], id)[0], opts);
+  const withRir = (s, rirs) => { s.exercises[0].sets.forEach((x, i) => { x.rir = rirs[i]; }); return s; };
+  test('"+10 kg × 15 @4, 12 @2, 11 @2"', () => {
+    const s = withRir(session('2027-01-06', 'wed-pullup', 10, [15, 12, 11]), [4, 2, 2]);
+    assert.equal(line(s, 'wed-pullup'), '+10 kg × 15 @4, 12 @2, 11 @2');
+  });
+  test('per-side sets: "20 kg × 10/10 @2, 9/9 @1"', () => {
+    const s = withRir(session('2027-01-06', 'wed-row', 20, [[10, 10], [9, 9]]), [2, 1]);
+    assert.equal(line(s, 'wed-row'), '20 kg × 10/10 @2, 9/9 @1');
+  });
+  test('sets without a logged RIR print without "@", and there is no trailing "(RIR x)"', () => {
+    assert.equal(line(session('2027-01-06', 'wed-curl', 10, [20, 18, 16], null), 'wed-curl'), '10 kg × 20, 18, 16');
+    assert.equal(line(session('2027-01-06', 'wed-curl', 10, [20, 18, 16], 1), 'wed-curl'), '10 kg × 20, 18, 16 @1');
+    assert.equal(line(withRir(session('2027-01-06', 'wed-curl', 10, [20, 18, 16]), [3, null, 0]), 'wed-curl'), '10 kg × 20 @3, 18, 16 @0');
+    assert.doesNotMatch(line(session('2027-01-06', 'wed-curl', 10, [20, 18, 16], 1), 'wed-curl'), /\(RIR/);
+  });
+  test('a change of load inside the session keeps each set with its own load and RIR', () => {
+    const s = withRir(session('2027-01-05', 'tue-fed-pushup', [10, 15, 17, 17], [10, 10, 9, 8]), [4, 3, 2, 1]);
+    assert.equal(line(s, 'tue-fed-pushup'), '10 kg × 10 @4, 15 kg × 10 @3, 17 kg × 9 @2, 17 kg × 8 @1');
+  });
+  test('bodyweight and timed sets', () => {
+    assert.equal(line(withRir(session('2027-01-05', 'tue-nordic', 0, [4, 3]), [2, 1]), 'tue-nordic'), 'BW × 4 @2, 3 @1');
+    assert.equal(line(session('2027-01-07', 'thu-plank', 0, [[20, 20], [18, 17]], null), 'thu-plank'), 'BW × 20/20 s, 18/17 s');
+  });
+  test('the short form for lists leaves the RIR out', () => {
+    const s = withRir(session('2027-01-06', 'wed-pullup', 10, [15, 12, 11]), [4, 2, 2]);
+    assert.equal(line(s, 'wed-pullup', { rir: false }), '+10 kg × 15, 12, 11');
   });
 });

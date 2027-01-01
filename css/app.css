@@ -216,6 +216,7 @@ small { font-size: 0.6em; font-weight: 500; color: var(--muted); letter-spacing:
 .progress-bar { display: block; height: 6px; margin-top: 10px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
 .progress-bar i { display: block; height: 100%; border-radius: 3px; background: var(--done); }
 
+.clean-reps { margin: -2px 0 12px; }
 .ex { scroll-margin-top: 12px; }
 .ex.is-open { padding-bottom: 14px; }
 .ex-head { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 10px 0; cursor: pointer; }

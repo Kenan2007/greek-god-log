@@ -26,26 +26,26 @@ const r1 = (x) => Math.round(x * 10) / 10;
 
 // handwritten progressions that trigger hints and flags; index = week number (0 = Saturday 2 January)
 const SCRIPT = {
-  // reaches the top of the range, adds 2.5 kg twice, then runs into the 90 kg bar limit
+  // reaches the top of the range, adds 1 kg each time, then runs into the 90 kg bar limit
   'wed-pullup': {
-    1: [5, [8, 7, 7, 6], 2], 2: [5, [10, 10, 10, 10], 1], 3: [7.5, [7, 6, 6, 5], 2],
-    4: [7.5, [10, 10, 10, 10], 1], 5: [10, [6, 6, 5, 5], 2], 6: [10, [10, 10, 10, 10], 1],
+    1: [9, [8, 7, 7, 6], 2], 2: [9, [10, 10, 10, 10], 1], 3: [10, [7, 6, 6, 5], 2],
+    4: [10, [10, 10, 10, 10], 1], 5: [11, [6, 6, 5, 5], 2], 6: [11, [10, 10, 10, 10], 1],
   },
-  // tops out with 5 kg, 10 kg falls below the range: "consider adjustable dumbbells"
+  // 10 kg stays below the 12-30 range on the later sets: "under-range" and "consider adjustable dumbbells"
   'tue-lateral': {
-    1: [5, [22, 20, 18], 2], 2: [5, [26, 24, 22], 2], 3: [5, [30, 30, 30], 1], 4: [5, [30, 30, 30], 1],
-    5: [10, [8, 7, 6], 1], 6: [5, [30, 30, 30], 1], 7: [5, [32, 30, 30], 1],
+    1: [10, [10, 9, 8], 1], 2: [10, [11, 10, 9], 1], 3: [10, [12, 10, 9], 1], 4: [10, [12, 11, 10], 1],
+    5: [10, [13, 11, 10], 1], 6: [10, [13, 12, 11], 1], 7: [10, [14, 12, 11], 1],
   },
   // 10 kg at the top of the range twice: capped
   'thu-crunch': { 1: [10, [14, 13, 12], 2], 3: [10, [17, 16, 15], 2], 4: [10, [19, 18, 18], 1], 5: [10, [20, 20, 20], 1], 6: [10, [20, 20, 20], 1] },
   // no change for weeks: stalled
   'tue-nordic': { 1: [0, [3, 3], 2], 2: [0, [4, 3], 2], 3: [0, [4, 3], 2], 4: [0, [4, 3], 2], 5: [0, [4, 3], 2], 6: [0, [4, 3], 2], 7: [0, [4, 3], 2] },
 };
-const START_LOAD = { 'tue-fed-pushup': 10, 'tue-flat-pushup': 10, 'tue-split-squat': 10, 'wed-calf': 10, 'sat-pushup': 10, 'wed-curl': 10, 'sat-curl': 10 };
+const START_LOAD = { 'wed-calf': 10 }; // the plan gives every other loaded exercise its starting load
 const WORN_DOWN = ['tue-fed-pushup', 'tue-split-squat', 'wed-row', 'wed-curl'];
 const NOTES = {
   '2027-02-10|wed-pullup': 'Bar felt solid. Last set was a grind.',
-  '2027-02-02|tue-lateral': '10 kg is too heavy, form broke down after rep 6.',
+  '2027-02-02|tue-lateral': 'Form broke down after rep 10 on the last set.',
 };
 
 /** Slow, steady progress: one more rep on one set per session. */
@@ -72,7 +72,7 @@ function buildSession(plan, date, scenario) {
     deload: false,
     finishedAt: `${date}T18:40:00`,
     exercises: day.exercises.map((ex) => {
-      let load = ex.startLoad ?? START_LOAD[ex.id] ?? (ex.type === 'dumbbell' ? 5 : 0);
+      let load = ex.startLoad ?? START_LOAD[ex.id] ?? 0;
       let reps;
       let rir = wk % 2 ? 2 : 1;
       const script = SCRIPT[ex.id]?.[wk];
@@ -88,7 +88,8 @@ function buildSession(plan, date, scenario) {
         sets: reps.map((r, i) => ({
           load,
           ...(ex.perSide ? { repsL: r, repsR: i === reps.length - 1 && r > ex.repLo ? r - 1 : r } : { reps: r }),
-          rir: i === reps.length - 1 && ex.rirLo != null ? rir : null,
+          // RIR on every set: the earlier sets leave one rep more in reserve each, 4 stands for 4 or more
+          rir: ex.rirLo != null ? Math.min(4, rir + (reps.length - 1 - i)) : null,
           done: true,
         })),
         note: NOTES[`${date}|${ex.id}`] ?? '',

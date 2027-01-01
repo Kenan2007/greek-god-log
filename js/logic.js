@@ -119,7 +119,7 @@ export function currentWeight(checkins, asOf, baseline = BASELINE.weight) {
 
 // ---------------------------------------------------------------- pull-up bar limit
 
-/** 7-day average + 1 kg of clothes + vest must stay at or under 90 kg. */
+/** 7-day average + 1 kg of clothes + vest must stay at or under 90 kg. The usable load is rounded down to the vest's 1 kg step. */
 export function pullupMax(avgWeight) {
   const raw = LIMITS.bar - LIMITS.clothes - avgWeight;
   const usable = Math.max(0, Math.floor(raw / LIMITS.vestStep + 1e-9) * LIMITS.vestStep);
@@ -133,23 +133,25 @@ const BAR_ORDER = 'reps up to 12–15, then 3-second lowering, then 2-second pau
 const rirText = (ex) => (ex.rirLo == null ? '' : ex.rirLo === ex.rirHi ? `RIR ${ex.rirLo}` : `RIR ${ex.rirLo}–${ex.rirHi}`);
 const unitOf = (ex) => (ex.type === 'timed' ? 'seconds' : 'reps');
 
-/** A 10 kg attempt that fell below the bottom of the range. */
-function heavyFellShort(h, ex) {
-  return h.sum.sets.some((s) => (Number(s.load) || 0) >= LIMITS.dbHeavy && repsOf(s, h.sum.perSide) < ex.repLo);
-}
+/** How to find the load on a vest exercise during the baseline weeks (up to 17 January 2027). */
+export const BASELINE_RULE = `Top of the range with 4 or more reps left: add ${LIMITS.findAdd} kg for the next set. With 3 left: add ${LIMITS.vestAdd} kg. Inside the range at the stated RIR: keep the weight. Under the range or form breaking down: reduce.`;
 
 /**
  * Hint for today's session of one exercise.
  * @param ex    exercise definition from the plan
  * @param hist  exerciseHistory() before today, oldest first
- * @param ctx   { weight } average body weight for the bar limit (vest_pullup only)
+ * @param ctx   { weight, date } average body weight for the bar limit (vest_pullup only) and the date of the session
  * @returns { kind, text, suggest? } suggest = { load?, reps? } to pre-fill today's sets
  */
 export function hint(ex, hist, ctx = {}) {
   const range = `${ex.repLo}–${ex.repHi}`;
   const u = unitOf(ex);
+  // baseline weeks: the vest load is still being found, set by set
+  if (ex.type === 'vest' && ctx.date && ctx.date <= DATES.baselineEnd) return { kind: 'baseline', text: BASELINE_RULE };
   if (!hist.length) {
     const rir = rirText(ex);
+    // the dumbbells are fixed, so there is no load to find: only reps to count
+    if (ex.type === 'dumbbell') return { kind: 'first', text: `First time: ${LIMITS.dbHeavy} kg, count your clean reps. The range is ${range}${rir ? ` at ${rir}` : ''}.` };
     return { kind: 'first', text: `First time: find what lands in ${range} ${u}${rir ? ` at ${rir}` : ''}.` };
   }
   const last = hist.at(-1).sum;
@@ -167,14 +169,17 @@ export function hint(ex, hist, ctx = {}) {
     }
     const rirOk = last.lastRir == null || ex.rirHi == null || last.lastRir <= ex.rirHi;
     if (atTop && rirOk) {
-      const next = load + LIMITS.vestStep;
-      if (limit && next > limit.raw + 1e-9) {
+      // even the smallest step would pass the bar limit
+      if (limit && load + LIMITS.vestStep > limit.raw + 1e-9) {
         return { kind: 'bar-limit', text: `Bar limit: stay at ${kg(load)} kg. Progress with ${BAR_ORDER}.` };
       }
-      if (next > LIMITS.vestMax) {
+      if (load >= LIMITS.vestMax) {
         return { kind: 'vest-max', text: `The vest is full at ${LIMITS.vestMax} kg. Add reps past ${ex.repHi}, then slow the lowering.` };
       }
-      return { kind: 'add-load', text: `Add 2.5 kg: ${kg(next)} kg, start at ${ex.repLo} reps.`, suggest: { load: next, reps: ex.repLo } };
+      // +2 kg on vest exercises, +1 kg on the weighted pull-up, never past the vest or the bar
+      let next = Math.min(load + (ex.type === 'vest_pullup' ? LIMITS.pullupAdd : LIMITS.vestAdd), LIMITS.vestMax);
+      if (limit) next = Math.min(next, limit.usable);
+      return { kind: 'add-load', text: `Add ${kg(next - load)} kg: ${kg(next)} kg, start at ${ex.repLo} reps.`, suggest: { load: next, reps: ex.repLo } };
     }
     if (atTop && !rirOk) {
       return { kind: 'same', text: `Same load, beat last reps. Last set was RIR ${last.lastRir}: reach ${rirText(ex)} before adding load.` };
@@ -183,27 +188,11 @@ export function hint(ex, hist, ctx = {}) {
   }
 
   if (ex.type === 'dumbbell') {
-    const light = LIMITS.dbLight;
-    const heavy = LIMITS.dbHeavy;
-    if (load >= heavy) {
-      if (heavyFellShort(hist.at(-1), ex)) {
-        return { kind: 'back-to-light', text: `${heavy} kg fell below ${ex.repLo} reps. Keep ${light} kg and add reps.`, suggest: { load: light } };
-      }
-      if (atTop) return { kind: 'capped', text: `Top of the range with ${heavy} kg, the heaviest dumbbell. Add reps past ${ex.repHi} or slow the lowering.` };
-      return { kind: 'same', text: `${heavy} kg: add reps first, beat last time.` };
-    }
+    // one pair of dumbbells: progress comes from clean reps, not from load
     if (atTop) {
-      const failedLately = hist.slice(-4).some((h) => heavyFellShort(h, ex));
-      if (failedLately) {
-        return { kind: 'keep-light', text: `Keep ${light} kg: ${heavy} kg was below the range. Add reps past ${ex.repHi} or slow the lowering.` };
-      }
-      return {
-        kind: 'try-heavy',
-        text: `Every set reached ${ex.repHi} with ${kg(load)} kg. Try ${heavy} kg. If it falls below ${ex.repLo} reps, keep ${light} kg.`,
-        suggest: { load: heavy, reps: ex.repLo },
-      };
+      return { kind: 'capped', text: `Top of the range with ${kg(load)} kg${load >= LIMITS.dbHeavy ? ', the heaviest dumbbell' : ''}. Add reps past ${ex.repHi} or slow the lowering.` };
     }
-    return { kind: 'same', text: `${kg(load)} kg: add reps first, beat last time.` };
+    return { kind: 'same', text: `${kg(load)} kg: add clean reps, beat last time.` };
   }
 
   // bodyweight and timed
@@ -229,13 +218,11 @@ export function isVestMaxed(ex, hist) {
   return !!two && two.every((h) => h.sum.minLoad >= LIMITS.vestMax && allAtTop(h.sum, ex));
 }
 
-/** Lateral raise stuck between dumbbells: top of the range with 5 kg for 2 sessions, 10 kg below the range. */
-export function isLateralGap(ex, hist) {
-  if (ex.type !== 'dumbbell' || !/lateral raise/i.test(ex.name)) return false;
-  const lightOnes = hist.filter((h) => h.sum.topLoad <= LIMITS.dbLight);
-  const heavyOnes = hist.filter((h) => h.sum.topLoad >= LIMITS.dbHeavy);
-  if (lightOnes.length < 2 || !heavyOnes.length) return false;
-  return lightOnes.slice(-2).every((h) => allAtTop(h.sum, ex)) && heavyFellShort(heavyOnes.at(-1), ex);
+/** Dumbbell exercise with at least one set below the bottom of its rep range in each of its last 2 sessions. */
+export function isUnderRange(ex, hist) {
+  if (ex.type !== 'dumbbell') return false;
+  const two = lastTwo(hist);
+  return !!two && two.every((h) => h.sum.reps.some((r) => r < ex.repLo));
 }
 
 /** Every exercise in the plan plus any that only exist in old sessions. */
@@ -268,15 +255,15 @@ const RECENT_DAYS = 21; // exercise-level flags only count for exercises trained
 export function equipmentFlags(catalog, sessions, asOf) {
   const capped = [];
   const vestMaxed = [];
-  const lateralGap = [];
+  const underRange = [];
   for (const c of catalog) {
     const hist = exerciseHistory(sessions, c.id, { upTo: asOf });
     if (!hist.length || diffDays(asOf, hist.at(-1).date) > RECENT_DAYS) continue;
     if (isCapped(c.def, hist)) capped.push(c.label);
     if (isVestMaxed(c.def, hist)) vestMaxed.push(c.label);
-    if (isLateralGap(c.def, hist)) lateralGap.push(c.label);
+    if (isUnderRange(c.def, hist)) underRange.push(c.label);
   }
-  return { capped, vestMaxed, lateralGap, adjustable: capped.length >= 2 || lateralGap.length > 0 };
+  return { capped, vestMaxed, underRange, adjustable: capped.length >= 2 || underRange.length > 0 };
 }
 
 // ---------------------------------------------------------------- deload
@@ -658,16 +645,17 @@ export function loadText(load, type) {
   return `${kg(load)} kg`;
 }
 
-/** "20 kg × 10/10, 9/9, 8/8" (per-side sets as left/right, timed sets in seconds). */
+/**
+ * "+10 kg × 15 @4, 12 @2, 11 @2": load, then the reps of each set with the reps left in reserve (RIR)
+ * after "@" on every set that has one. Per-side sets read left/right ("20 kg × 10/10 @2, 9/9 @1"),
+ * timed sets are in seconds. With rir: false the "@" parts are left out.
+ */
 export function entryText(h, { rir = true } = {}) {
   const { entry, sum } = h;
   const unit = entry.type === 'timed' ? ' s' : '';
-  const one = (s) => (sum.perSide ? `${Number(s.repsL) || 0}/${Number(s.repsR) || 0}` : `${Number(s.reps) || 0}`) + unit;
-  let text;
-  if (sum.topLoad === sum.minLoad) text = `${loadText(sum.topLoad, entry.type)} × ${sum.sets.map(one).join(', ')}`;
-  else text = sum.sets.map((s) => `${loadText(Number(s.load) || 0, entry.type)} × ${one(s)}`).join(', ');
-  if (rir && sum.lastRir != null) text += ` (RIR ${sum.lastRir})`;
-  return text;
+  const one = (s) => (sum.perSide ? `${Number(s.repsL) || 0}/${Number(s.repsR) || 0}` : `${Number(s.reps) || 0}`) + unit + (rir && s.rir != null ? ` @${s.rir}` : '');
+  if (sum.topLoad === sum.minLoad) return `${loadText(sum.topLoad, entry.type)} × ${sum.sets.map(one).join(', ')}`;
+  return sum.sets.map((s) => `${loadText(Number(s.load) || 0, entry.type)} × ${one(s)}`).join(', ');
 }
 
 /**
@@ -710,10 +698,11 @@ export function activeFlags(data, asOf, { painFrom } = {}) {
   // equipment
   const eq = equipmentFlags(catalog, data.sessions, asOf);
   if (eq.capped.length) flags.push({ kind: 'capped', text: `Capped at ${LIMITS.dbHeavy} kg (top of the range on all sets for 2 sessions): ${eq.capped.join(', ')}.` });
+  if (eq.underRange.length) flags.push({ kind: 'under-range', text: `Below the rep range with ${LIMITS.dbHeavy} kg for 2 sessions: ${eq.underRange.join(', ')}. Review after the baseline weeks.` });
   if (eq.adjustable) {
     const why = [];
     if (eq.capped.length >= 2) why.push(`${eq.capped.length} dumbbell exercises are capped`);
-    if (eq.lateralGap.length) why.push(`${eq.lateralGap.join(', ')}: top of the range with ${LIMITS.dbLight} kg for 2 sessions, but ${LIMITS.dbHeavy} kg stays below the range`);
+    if (eq.underRange.length) why.push(`${eq.underRange.length === 1 ? '1 exercise stays' : `${eq.underRange.length} exercises stay`} below the rep range with ${LIMITS.dbHeavy} kg`);
     flags.push({ kind: 'adjustable', text: `Consider adjustable dumbbells (${why.join('; ')}).` });
   }
   if (eq.vestMaxed.length) flags.push({ kind: 'vest-maxed', text: `Vest maxed (${LIMITS.vestMax} kg at the top of the range for 2 sessions): ${eq.vestMaxed.join(', ')}.` });

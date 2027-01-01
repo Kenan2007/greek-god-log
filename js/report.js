@@ -157,7 +157,7 @@ export function buildReport(data, from, to, today) {
     add(`| ${c.label} | ${cell(st.prev)} | ${cell(st.first)} | ${st.sessions > 1 ? cell(st.last) : 'same session'} | ${st.status} |`);
   }
   if (!exRows) add('| n/a | n/a | no sets logged in this period | n/a | n/a |');
-  add('', 'Per-side sets read left/right. Timed sets are in seconds. Status compares the last session with the first one in the period, or with the session before the period when there is only one. Stalled: no increase in load or total reps across 3 sessions. Capped: 10 kg at the top of the range on all sets for 2 sessions.', '');
+  add('', 'Each set reads reps @ reps left in reserve (RIR); @4 means 4 or more, and a set without @ had no RIR logged. Per-side sets read left/right. Timed sets are in seconds. Status compares the last session with the first one in the period, or with the session before the period when there is only one. Stalled: no increase in load or total reps across 3 sessions. Capped: ' + LIMITS.dbHeavy + ' kg at the top of the range on all sets for 2 sessions.', '');
 
   // ---- pull-up limit
   const w = L.currentWeight(data.checkins, asOf);

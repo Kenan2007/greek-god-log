@@ -22,9 +22,9 @@ describe('six-week fixture', () => {
     const a = L.attendance(d.sessions, d.plan, '2027-01-01', SAMPLE_TODAY, SAMPLE_TODAY);
     assert.deepEqual([a.done, a.planned], [25, 26]); // one missed Thursday
   });
-  test('the default scenario raises the bar limit, stall, cap, dumbbell and pain flags', () => {
+  test('the default scenario raises the bar limit, stall, cap, under-range, dumbbell and pain flags', () => {
     const kinds = L.activeFlags(makeSample('keep'), SAMPLE_TODAY).map((f) => f.kind);
-    for (const k of ['bar-limit', 'capped', 'adjustable', 'stall', 'pain']) assert.ok(kinds.includes(k), `missing ${k}: ${kinds}`);
+    for (const k of ['bar-limit', 'capped', 'under-range', 'adjustable', 'stall', 'pain']) assert.ok(kinds.includes(k), `missing ${k}: ${kinds}`);
     assert.ok(!kinds.includes('deload'));
   });
   test('the worn-down scenario suggests a deload', () => {
@@ -69,15 +69,24 @@ describe('report', () => {
     assert.match(md, /\| Shoulders \| 123\.6 cm \(31 Jan\) \| 123\.0 cm \| \+0\.6 cm \| below good \| 125 \/ 126 \/ 127–128 cm \|/);
     assert.match(md, /\| Shoulders ÷ waist \| 1\.46 \| 1\.46 \|/);
   });
-  test('exercise table with first and last load x reps and a status', () => {
-    assert.match(md, /\| Weighted pull-up \| 3 Feb: \+10 kg × 6, 6, 5, 5 \(RIR 2\) \| 10 Feb: \+10 kg × 10, 10, 10, 10 \(RIR 1\) \| same session \| progressed \|/);
+  test('exercise table with first and last load x reps, the RIR of every set and a status', () => {
+    assert.match(md, /\| Weighted pull-up \| 3 Feb: \+11 kg × 6 @4, 6 @4, 5 @3, 5 @2 \| 10 Feb: \+11 kg × 10 @4, 10 @3, 10 @2, 10 @1 \| same session \| progressed \|/);
+    assert.match(md, /\| One-arm vest row \(Wed\) \| 3 Feb: 20 kg × 14\/14 @4, 12\/12 @3, 11\/10 @2 \| 10 Feb: 20 kg × 14\/14 @3, 13\/13 @2, 12\/11 @1 \|/);
+    assert.match(md, /\| Copenhagen plank \| 4 Feb: BW × 25\/25 s, 24\/23 s \|/); // no RIR on timed sets
+    assert.doesNotMatch(md, /\(RIR \d\)/);
+    // every row with rated sets carries the RIR of each set
+    const rows = md.split('\n').filter((l) => /^\| .* \| (progressed|stalled|capped|held|regressed)/.test(l) && !/plank/i.test(l));
+    assert.equal(rows.length, 21);
+    for (const r of rows) for (const cell of r.split(' | ').slice(1, 3)) assert.match(cell, /^\d+ \w+: [^@]+ × (\d+(\/\d+)? @\d(, )?)+$/, cell);
+    assert.match(md, /Each set reads reps @ reps left in reserve \(RIR\)/);
     assert.match(md, /\| Nordic curl \|.*\| stalled \|/);
     assert.match(md, /\| Weighted crunch \|.*\| capped \|/);
     assert.match(md, /One-arm vest row \(Wed\)/);
   });
   test('pull-up limit, flags, sleep and notes', () => {
-    assert.match(md, /Current maximum vest load: \*\*10 kg\*\*/);
-    assert.match(md, /Consider adjustable dumbbells/);
+    assert.match(md, /Current maximum vest load: \*\*11 kg\*\*\. 90 kg bar limit − 1 kg clothes − 77\.7 kg \(7-day average\) leaves 11\.3 kg\./);
+    assert.match(md, /- Below the rep range with 10 kg for 2 sessions: Standing lateral raise \(Tue\)\. Review after the baseline weeks\./);
+    assert.match(md, /- Consider adjustable dumbbells \(1 exercise stays below the rep range with 10 kg\)\./);
     assert.match(md, /Pain 2\/3 in the elbow/);
     assert.match(md, /Average 8\.\d h over 7 logged nights/);
     assert.match(md, /Wed 10 Feb, Weighted pull-up: Bar felt solid/);
@@ -87,7 +96,8 @@ describe('report', () => {
     const feb = periodFor('this-month', SAMPLE_TODAY);
     const m = buildReport(d, feb.from, feb.to, SAMPLE_TODAY);
     assert.match(m, /# Greek God Log report: February 2027/);
-    assert.match(m, /\| Weighted pull-up \| 27 Jan: \+7\.5 kg × 10, 10, 10, 10 \(RIR 1\) \| 3 Feb: \+10 kg × 6, 6, 5, 5 \(RIR 2\) \| 10 Feb: \+10 kg × 10, 10, 10, 10 \(RIR 1\) \| progressed \|/);
+    assert.match(m, /\| Weighted pull-up \| 27 Jan: \+10 kg × 10 @4, 10 @3, 10 @2, 10 @1 \| 3 Feb: \+11 kg × 6 @4, 6 @4, 5 @3, 5 @2 \| 10 Feb: \+11 kg × 10 @4, 10 @3, 10 @2, 10 @1 \| progressed \|/);
+    assert.doesNotMatch(m, /\(RIR \d\)/);
   });
   test('an empty period still produces a complete report', () => {
     const empty = buildReport({ ...makeSample('keep'), sessions: [], checkins: [], waist: [], measurements: [] }, '2027-01-04', '2027-01-10', '2027-01-10');

@@ -50,7 +50,7 @@ function buildDraft(date, dk) {
       }
       const lastDone = last ? last.sets.filter((s) => s.done) : [];
       const n = deload ? Math.ceil(ex.sets / 2) : ex.sets;
-      const startLoad = ex.startLoad ?? (ex.type === 'dumbbell' ? LIMITS.dbLight : 0);
+      const startLoad = ex.startLoad ?? (ex.type === 'dumbbell' ? LIMITS.dbHeavy : 0);
       const sets = Array.from({ length: n }, (_, i) => {
         const p = lastDone[i] ?? lastDone.at(-1);
         const reps = p ? (p.reps ?? Math.min(p.repsL ?? ex.repLo, p.repsR ?? ex.repLo)) : ex.repLo;
@@ -90,7 +90,7 @@ function resolve() {
     if (e.group && prev && prev.group === e.group) prev.indices.push(ei);
     else V.groups.push({ group: e.group || null, indices: [ei] });
     const def = planDef(e);
-    V.hints[ei] = L.hint({ ...def, repLo: e.repLo, repHi: e.repHi, rirLo: e.rirLo, rirHi: e.rirHi }, L.exerciseHistory(S.sessions, e.exId, { before: date }), { weight: V.weight.avg });
+    V.hints[ei] = L.hint({ ...def, repLo: e.repLo, repHi: e.repHi, rirLo: e.rirLo, rirHi: e.rirHi }, L.exerciseHistory(S.sessions, e.exId, { before: date }), { weight: V.weight.avg, date });
   });
 }
 
@@ -138,7 +138,6 @@ function rowHTML(ei, si, tag) {
   const editing = V.loadEdit && V.loadEdit.ei === ei && V.loadEdit.si === si;
   const label = tag ? `${tag}${e.setLabels?.[si] ? `, ${e.setLabels[si]}` : ''}` : e.setLabels?.[si] || '';
   const over = e.type === 'vest_pullup' && !L.pullupAllowed(V.weight.avg, Number(s.load) || 0);
-  const step = e.type === 'dumbbell' ? 5 : LIMITS.vestStep;
   return `<li class="set${s.done ? ' is-done' : ''}" data-ei="${ei}" data-si="${si}">
     ${label ? `<p class="set-tag">${esc(label)}</p>` : ''}
     <div class="set-main">
@@ -153,18 +152,18 @@ function rowHTML(ei, si, tag) {
     </div>
     ${e.perSide ? `<div class="set-sides">${stepper('repsL', s.repsL, 'L', `Left ${unit}`)}${stepper('repsR', s.repsR, 'R', `Right ${unit}`)}</div>` : ''}
     ${editing ? `<div class="load-edit">
-        <div class="stepper is-wide" data-field="load" data-step="${step}">
+        <div class="stepper is-wide" data-field="load" data-step="${LIMITS.vestStep}">
           <button type="button" data-act="dec" aria-label="Lighter">−</button>
           <input inputmode="decimal" value="${kgTxt(s.load)}" aria-label="Load in kg" autocomplete="off">
           <button type="button" data-act="inc" aria-label="Heavier">+</button>
         </div>
-        ${e.type === 'dumbbell' ? `<button type="button" class="chip" data-act="setload" data-v="${LIMITS.dbLight}">${LIMITS.dbLight} kg</button><button type="button" class="chip" data-act="setload" data-v="${LIMITS.dbHeavy}">${LIMITS.dbHeavy} kg</button>` : ''}
+        ${e.type === 'dumbbell' && Number(s.load) !== LIMITS.dbHeavy ? `<button type="button" class="chip" data-act="setload" data-v="${LIMITS.dbHeavy}">Back to ${LIMITS.dbHeavy} kg</button>` : ''}
         <p class="fine">Changes this set and the open sets after it.</p>
       </div>` : ''}
     ${over ? `<p class="warn">Over the ${LIMITS.bar} kg bar limit. Max vest load is ${kgTxt(L.pullupMax(V.weight.avg).usable)} kg.</p>` : ''}
-    ${isLast && e.rirLo != null ? `<div class="rir">
-        <span>Reps left on the last set (RIR)</span>
-        <div class="seg" role="group" aria-label="Reps in reserve on the last set">
+    ${(isLast || s.done) && e.rirLo != null ? `<div class="rir">
+        <span>Reps left after ${isLast ? 'the last set' : `set ${si + 1}`} (RIR)</span>
+        <div class="seg" role="group" aria-label="Reps in reserve after set ${si + 1}">
           ${[0, 1, 2, 3, 4].map((r) => `<button type="button" data-act="rir" data-v="${r}" aria-pressed="${s.rir === r}">${r === 4 ? '4+' : r}</button>`).join('')}
         </div>
       </div>` : ''}
@@ -298,6 +297,7 @@ export function render(root) {
     }
     body = `
       <p class="progress-line" id="progress">${progressHTML()}</p>
+      <p class="fine clean-reps">Only clean reps count. A set ends at your last clean rep.</p>
       ${V.session.deload ? '<p class="banner">Deload week: half the sets, stop at RIR 3–4.</p>' : ''}
       <div id="cards">${V.groups.map((_, gi) => cardHTML(gi)).join('')}</div>
       <div class="session-actions" id="actions">${actionsHTML()}</div>

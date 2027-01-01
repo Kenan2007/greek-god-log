@@ -2,7 +2,7 @@
 
 import * as DB from './db.js';
 import { todayISO } from './dates.js';
-import { DEFAULT_PLAN, DEFAULT_TARGETS, DATES, clone } from './seed.js';
+import { DEFAULT_PLAN, DEFAULT_TARGETS, DATES, DATA_VERSION, migratePlan, clone } from './seed.js';
 
 // The log moved to a new database on 30 December 2026 so that everything entered while trying the
 // app out is gone. The old one is deleted on start and is never used again.
@@ -48,15 +48,29 @@ function adopt(all) {
   S.measurements = all.measurements.sort(byDate);
 }
 
+/**
+ * One-time upgrade of data saved by an older version (also of an old backup that is imported).
+ * Only the plan and the version number in the settings are written: sessions, check-ins, waist
+ * readings and measurements are never touched.
+ */
+async function upgrade(all) {
+  const from = all.kv.settings?.dataVersion ?? 1;
+  if (from >= DATA_VERSION) return;
+  all.kv.plan = migratePlan(all.kv.plan, from);
+  all.kv.settings = { deloadWeeks: [], ...(all.kv.settings || {}), dataVersion: DATA_VERSION };
+  await DB.put(S.db, 'kv', { key: 'plan', value: all.kv.plan });
+  await DB.put(S.db, 'kv', { key: 'settings', value: all.kv.settings });
+}
+
 async function open() {
   if (S.db) S.db.close();
   S.db = await DB.openDB(REAL_DB);
   const all = await DB.loadAll(S.db);
   if (!all.kv.plan) {
     // first start: seed the plan and the nutrition targets
-    all.kv = { plan: clone(DEFAULT_PLAN), targets: [{ from: DATES.foodStart, ...DEFAULT_TARGETS }], settings: { deloadWeeks: [] } };
+    all.kv = { plan: clone(DEFAULT_PLAN), targets: [{ from: DATES.foodStart, ...DEFAULT_TARGETS }], settings: { deloadWeeks: [], dataVersion: DATA_VERSION } };
     for (const [key, value] of Object.entries(all.kv)) await DB.put(S.db, 'kv', { key, value });
-  }
+  } else await upgrade(all);
   adopt(all);
 }
 
@@ -126,7 +140,9 @@ export function readBackup(obj) {
 export async function importBackup(obj) {
   const d = readBackup(obj);
   await DB.replaceAll(S.db, d);
-  adopt(await DB.loadAll(S.db));
+  const all = await DB.loadAll(S.db);
+  await upgrade(all);
+  adopt(all);
 }
 
 /** Empties the log and puts the built-in plan and targets back. */
